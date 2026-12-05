@@ -44,6 +44,8 @@ def prepare(source: Path, output: Path, dependencies=False):
         patches = sorted(p for p in (ROOT / 'patches/rexglue-sdk').glob('*.patch')
                          if not p.name.endswith('.linux.patch'))
         patches += sorted((ROOT / 'uwp/patches').glob('*.patch'))
+        if dependencies:
+            patches += sorted((ROOT / 'uwp/dependency-patches').glob('*.patch'))
         # Exported source has no .git; --unsafe-paths is deliberately not used.
         environment = dict(os.environ, GIT_CEILING_DIRECTORIES=str(stage.parent))
         for patch in patches:

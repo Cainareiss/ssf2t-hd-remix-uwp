@@ -1,0 +1,23 @@
+diff --git a/thirdparty/cli11/include/CLI/impl/Argv_inl.hpp b/thirdparty/cli11/include/CLI/impl/Argv_inl.hpp
+--- a/thirdparty/cli11/include/CLI/impl/Argv_inl.hpp
++++ b/thirdparty/cli11/include/CLI/impl/Argv_inl.hpp
+@@ -62,6 +62,11 @@ namespace detail {
+ 
+ #ifdef _WIN32
+ CLI11_INLINE std::vector<std::string> compute_win32_argv() {
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++    // UWP activation supplies arguments explicitly; no shell32 command line.
++    // App::parse(argc, argv) remains available and is used by the native host.
++    throw std::runtime_error("UWP requires explicit activation arguments");
++#else
+     std::vector<std::string> result;
+     int argc = 0;
+ 
+@@ -81,6 +86,7 @@ CLI11_INLINE std::vector<std::string> compute_win32_argv() {
+     }
+ 
+     return result;
++#endif
+ }
+ #endif
+ 

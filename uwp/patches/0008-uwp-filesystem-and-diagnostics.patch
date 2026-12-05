@@ -1,0 +1,251 @@
+diff --git a/src/core/filesystem_win.cpp b/src/core/filesystem_win.cpp
+--- a/src/core/filesystem_win.cpp
++++ b/src/core/filesystem_win.cpp
+@@ -21,6 +21,10 @@
+ #include <rex/filesystem.h>
+ #include <rex/logging.h>
+ #include <rex/string.h>
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++#include <winrt/Windows.Foundation.h>
++#include <winrt/Windows.Storage.h>
++#endif
+ 
+ namespace rex {
+ 
+@@ -43,9 +47,11 @@
+ namespace filesystem {
+ 
+ std::filesystem::path GetExecutablePath() {
+-  wchar_t* path;
+-  auto error = _get_wpgmptr(&path);
+-  return !error ? std::filesystem::path(path) : std::filesystem::path();
++  std::wstring path(32768, L'\0');
++  DWORD length = GetModuleFileNameW(nullptr, path.data(), DWORD(path.size()));
++  if (!length || length >= path.size()) return {};
++  path.resize(length);
++  return path;
+ }
+ 
+ std::filesystem::path GetExecutableFolder() {
+@@ -53,6 +59,9 @@
+ }
+ 
+ std::filesystem::path GetUserFolder() {
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++  return std::filesystem::path(winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str());
++#else
+   std::filesystem::path result;
+   PWSTR path;
+   if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, KF_FLAG_DEFAULT, nullptr, &path))) {
+@@ -60,11 +69,14 @@
+     CoTaskMemFree(path);
+   }
+   return result;
++#endif
+ }
+ 
+ bool CreateEmptyFile(const std::filesystem::path& path) {
+-  auto handle =
+-      CreateFileW(path.c_str(), 0, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
++  CREATEFILE2_EXTENDED_PARAMETERS params{};
++  params.dwSize = sizeof(params);
++  params.dwFileAttributes = FILE_ATTRIBUTE_NORMAL;
++  auto handle = CreateFile2(path.c_str(), 0, 0, CREATE_ALWAYS, &params);
+   if (handle == INVALID_HANDLE_VALUE) {
+     return false;
+   }
+@@ -203,8 +215,11 @@
+   }
+   // We assume we've already created the file in the caller.
+   DWORD creation_disposition = OPEN_EXISTING;
+-  HANDLE handle = CreateFileW(path.c_str(), open_access, share_mode, nullptr, creation_disposition,
+-                              FILE_ATTRIBUTE_NORMAL | FILE_FLAG_BACKUP_SEMANTICS, nullptr);
++  CREATEFILE2_EXTENDED_PARAMETERS params{};
++  params.dwSize = sizeof(params);
++  params.dwFileAttributes = FILE_ATTRIBUTE_NORMAL;
++  params.dwFileFlags = FILE_FLAG_BACKUP_SEMANTICS;
++  HANDLE handle = CreateFile2(path.c_str(), open_access, share_mode, creation_disposition, &params);
+   if (handle == INVALID_HANDLE_VALUE) {
+     // TODO(benvanik): pick correct response.
+     return nullptr;
+@@ -239,7 +254,8 @@
+   std::vector<FileInfo> result;
+ 
+   WIN32_FIND_DATAW ffd;
+-  HANDLE handle = FindFirstFileW((path / "*").c_str(), &ffd);
++  HANDLE handle = FindFirstFileExW((path / "*").c_str(), FindExInfoBasic, &ffd,
++                                    FindExSearchNameMatch, nullptr, 0);
+   if (handle == INVALID_HANDLE_VALUE) {
+     return result;
+   }
+diff --git a/src/core/mapped_memory_win.cpp b/src/core/mapped_memory_win.cpp
+--- a/src/core/mapped_memory_win.cpp
++++ b/src/core/mapped_memory_win.cpp
+@@ -59,8 +59,9 @@
+     }
+     if (file_handle != kFileHandleInvalid) {
+       if (truncate_size) {
+-        LONG distance_high = truncate_size >> 32;
+-        SetFilePointer(file_handle, truncate_size & 0xFFFFFFFF, &distance_high, FILE_BEGIN);
++        LARGE_INTEGER position;
++        position.QuadPart = truncate_size;
++        SetFilePointerEx(file_handle, position, nullptr, FILE_BEGIN);
+         SetEndOfFile(file_handle);
+       }
+ 
+@@ -89,10 +90,9 @@
+     if (length) {
+       size_ = aligned_length;
+     } else {
+-      DWORD length_high;
+-      size_t map_length = GetFileSize(file_handle, &length_high);
+-      map_length |= static_cast<uint64_t>(length_high) << 32;
+-      size_ = map_length - aligned_offset;
++      LARGE_INTEGER size;
++      if (!GetFileSizeEx(file_handle, &size) || size.QuadPart < aligned_offset) return false;
++      size_ = size_t(size.QuadPart) - aligned_offset;
+     }
+ 
+     return true;
+@@ -128,7 +128,7 @@
+   }
+ 
+   SYSTEM_INFO system_info;
+-  GetSystemInfo(&system_info);
++  GetNativeSystemInfo(&system_info);
+ 
+   const size_t aligned_offset =
+       offset & ~static_cast<size_t>(system_info.dwAllocationGranularity - 1);
+@@ -137,8 +137,7 @@
+   auto mm = std::make_unique<Win32MappedMemory>();
+   mm->view_access_ = view_access;
+ 
+-  mm->file_handle = CreateFileW(path.c_str(), file_access, file_share, nullptr, create_mode,
+-                                FILE_ATTRIBUTE_NORMAL, nullptr);
++  mm->file_handle = CreateFile2(path.c_str(), file_access, file_share, create_mode, nullptr);
+   if (mm->file_handle == Win32MappedMemory::kFileHandleInvalid) {
+     return nullptr;
+   }
+@@ -170,10 +169,9 @@
+   if (length) {
+     mm->size_ = aligned_length;
+   } else {
+-    DWORD length_high;
+-    size_t map_length = GetFileSize(mm->file_handle, &length_high);
+-    map_length |= static_cast<uint64_t>(length_high) << 32;
+-    mm->size_ = map_length - aligned_offset;
++    LARGE_INTEGER size;
++    if (!GetFileSizeEx(mm->file_handle, &size) || size.QuadPart < aligned_offset) return nullptr;
++    mm->size_ = size_t(size.QuadPart) - aligned_offset;
+   }
+ 
+   return std::move(mm);
+@@ -252,8 +250,7 @@
+       DWORD mapping_protect = PAGE_READWRITE;
+       DWORD view_access = FILE_MAP_READ | FILE_MAP_WRITE;
+ 
+-      file_handle_ = CreateFileW(path.c_str(), file_access, file_share, nullptr, create_mode,
+-                                 FILE_ATTRIBUTE_NORMAL, nullptr);
++      file_handle_ = CreateFile2(path.c_str(), file_access, file_share, create_mode, nullptr);
+       if (file_handle_ == Win32MappedMemory::kFileHandleInvalid) {
+         return false;
+       }
+@@ -355,7 +352,7 @@
+ std::unique_ptr<ChunkedMappedMemoryWriter> ChunkedMappedMemoryWriter::Open(
+     const std::filesystem::path& path, size_t chunk_size, bool low_address_space) {
+   SYSTEM_INFO system_info;
+-  GetSystemInfo(&system_info);
++  GetNativeSystemInfo(&system_info);
+   size_t aligned_chunk_size =
+       rex::round_up(chunk_size, size_t(system_info.dwAllocationGranularity));
+   return std::make_unique<Win32ChunkedMappedMemoryWriter>(path, aligned_chunk_size,
+diff --git a/src/core/memory_win.cpp b/src/core/memory_win.cpp
+--- a/src/core/memory_win.cpp
++++ b/src/core/memory_win.cpp
+@@ -25,7 +25,7 @@
+   static size_t value = 0;
+   if (!value) {
+     SYSTEM_INFO si;
+-    GetSystemInfo(&si);
++    GetNativeSystemInfo(&si);
+     value = si.dwPageSize;
+   }
+   return value;
+@@ -35,7 +35,7 @@
+   static size_t value = 0;
+   if (!value) {
+     SYSTEM_INFO si;
+-    GetSystemInfo(&si);
++    GetNativeSystemInfo(&si);
+     value = si.dwAllocationGranularity;
+   }
+   return value;
+diff --git a/src/core/platform/console_win.cpp b/src/core/platform/console_win.cpp
+--- a/src/core/platform/console_win.cpp
++++ b/src/core/platform/console_win.cpp
+@@ -28,6 +28,9 @@
+ }
+ 
+ bool enable_ansi_escapes(FILE* stream) {
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++  return false;  // UWP has no Win32 console; the runtime logs to LocalState.
++#else
+   if (!stream) {
+     return false;
+   }
+@@ -43,10 +46,13 @@
+     return true;
+   }
+   return SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0;
++#endif
+ }
+ 
+ void set_utf8_output_codepage() {
++#if WINAPI_FAMILY != WINAPI_FAMILY_APP
+   SetConsoleOutputCP(CP_UTF8);
++#endif
+ }
+ 
+ }  // namespace rex::platform::console
+diff --git a/src/core/system_win.cpp b/src/core/system_win.cpp
+--- a/src/core/system_win.cpp
++++ b/src/core/system_win.cpp
+@@ -13,10 +13,30 @@
+ 
+ #include <rex/string.h>
+ #include <rex/system.h>
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++#include <winrt/Windows.Foundation.h>
++#include <winrt/Windows.ApplicationModel.Core.h>
++#include <winrt/Windows.UI.Core.h>
++#include <winrt/Windows.UI.Popups.h>
++#endif
+ 
+ namespace rex {
+ 
+ void ShowSimpleMessageBox(SimpleMessageBoxType type, std::string_view message) {
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++  auto text = winrt::to_hstring(message);
++  OutputDebugStringW(text.c_str());
++  // Fatal errors can originate on guest threads. Never block the UI dispatcher.
++  try {
++    auto dispatcher = winrt::Windows::ApplicationModel::Core::CoreApplication::MainView().CoreWindow().Dispatcher();
++    dispatcher.RunAsync(winrt::Windows::UI::Core::CoreDispatcherPriority::Normal, [text] {
++      try {
++        winrt::Windows::UI::Popups::MessageDialog dialog(text, L"ReXGlue");
++        dialog.ShowAsync();
++      } catch (const winrt::hresult_error&) {}
++    });
++  } catch (const winrt::hresult_error&) {}
++#else
+   UINT flags = MB_OK | MB_TOPMOST | MB_SETFOREGROUND;
+   const wchar_t* title = L"ReXGlue";
+   switch (type) {
+@@ -32,6 +52,7 @@
+   }
+   auto wide = rex::string::to_utf16(message);
+   ::MessageBoxW(nullptr, reinterpret_cast<const wchar_t*>(wide.c_str()), title, flags);
++#endif
+ }
+ 
+ }  // namespace rex
