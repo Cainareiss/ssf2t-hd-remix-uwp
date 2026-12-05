@@ -18,7 +18,7 @@ jobs:
           ref: f5337cdc947ff6d4c4196737e2c807a48f2a1fc2
           path: out/rexglue-upstream
       - name: Fetch pinned runtime header dependencies
-        run: git -C out/rexglue-upstream submodule update --init thirdparty/fmt thirdparty/spdlog thirdparty/simde
+        run: git -C out/rexglue-upstream submodule update --init thirdparty/fmt thirdparty/spdlog thirdparty/simde thirdparty/imgui
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -55,6 +55,14 @@ jobs:
       - name: Build full UWP runtime and Xenos plugin
         shell: pwsh
         run: ./uwp/build-runtime.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SSF2T-UWP-runtime-${{ github.run_number }}
+          path: |
+            out/rexglue-uwp/out/win-amd64/*.dll
+            out/rexglue-uwp/out/win-amd64/*.lib
+            out/rexglue-uwp/ssf2t-uwp-source.txt
+          if-no-files-found: error
   build:
     if: github.event_name == 'workflow_dispatch'
     needs: corewindow

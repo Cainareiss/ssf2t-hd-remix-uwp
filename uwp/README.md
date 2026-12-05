@@ -55,3 +55,25 @@ funcionamento dentro do AppContainer do Xbox; essa é uma pendência explícita.
 O executável XAML e o MSIX de diagnóstico continuam independentes do host nativo. Eles não executam o jogo e não validam os backends nativos. Os dados e fontes derivados do jogo não são publicados no repositório.
 
 Referências: [swap chain CoreWindow](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/nf-dxgi1_2-idxgifactory2-createswapchainforcorewindow), [plataformas Windows do SDL3](https://wiki.libsdl.org/SDL3/README-windows).
+
+### Host nativo do jogo base
+
+`uwp/game/main.cpp` é um host separado para iniciar a imagem recompilada original
+0.0.1.3 pelo `ReXApp`. Usa `LocalState/game`, `saves`, `cache` e `metadata`; verifica
+os arquivos antes de construir o runtime e a versão do XEX depois do carregamento.
+Se faltarem arquivos, mostra uma tela simples com A para verificar novamente.
+O host não inclui as extensões, mods e serviços online do launcher desktop.
+A compilação isolada desse arquivo não valida a ligação nem a execução do jogo.
+
+Com o runtime preparado e a imagem real em `generated/base`:
+
+```powershell
+./uwp/build-runtime.ps1 -Game
+./uwp/build.ps1 -NativeBinaries out/build/uwp-game/bin -Revision 1
+```
+
+O alvo CMake exige a imagem gerada atual; não gera executável com guest fictício.
+O empacotamento nativo exige o executável, `rexruntime.dll` e `rexgpu-xenos.dll`;
+nunca usa o diagnóstico como substituto. Essa rota precisa completar a compilação
+e os testes no console antes de ser considerada jogável. Os fontes gerados e os
+arquivos do jogo devem permanecer fora do repositório público.
