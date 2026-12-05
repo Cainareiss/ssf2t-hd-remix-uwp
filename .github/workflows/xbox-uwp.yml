@@ -17,6 +17,8 @@ jobs:
           repository: rexglue/rexglue-sdk
           ref: f5337cdc947ff6d4c4196737e2c807a48f2a1fc2
           path: out/rexglue-upstream
+      - name: Fetch pinned runtime header dependencies
+        run: git -C out/rexglue-upstream submodule update --init thirdparty/fmt thirdparty/spdlog thirdparty/simde
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

@@ -8,6 +8,7 @@ Push-Location $out
 try {
     & cl /nologo /std:c++20 /EHsc /MD /utf-8 /DNOMINMAX /DWINAPI_FAMILY=WINAPI_FAMILY_APP "/I$Runtime/include" "/I$cppwinrt" /LD "$Runtime/src/ui/surface_win.cpp" "$PSScriptRoot/corewindow-compile.cpp" /link /APPCONTAINER /SUBSYSTEM:WINDOWS /OPT:NOREF windowsapp.lib dxgi.lib d3d12.lib /OUT:corewindow-check.dll
     if ($LASTEXITCODE) { throw 'CoreWindow surface did not compile/link for UWP.' }
-    & cl /nologo /std:c++20 /EHsc /MD /utf-8 /DNOMINMAX /DWINAPI_FAMILY=WINAPI_FAMILY_APP "/I$Runtime/include" "/I$cppwinrt" /c "$PSScriptRoot/runtime/window_winrt.cpp" "$PSScriptRoot/runtime/windowed_app_main_winrt.cpp"
+    $deps = "$Runtime/../rexglue-upstream/thirdparty"
+    & cl /nologo /std:c++latest /EHsc /MD /utf-8 /DNOMINMAX /DWINAPI_FAMILY=WINAPI_FAMILY_APP "/I$Runtime/include" "/I$cppwinrt" "/I$deps/fmt/include" "/I$deps/spdlog/include" "/I$deps/simde" /c "$PSScriptRoot/runtime/window_winrt.cpp" "$PSScriptRoot/runtime/windowed_app_main_winrt.cpp" "$Runtime/src/input/xinput/xinput_input_driver.cpp"
     if ($LASTEXITCODE) { throw 'Native runtime window/entry point did not compile for UWP.' }
 } finally { Pop-Location }

@@ -2,6 +2,7 @@
 """Stage the pinned runtime + desktop fixes + UWP patches without altering the checkout."""
 import argparse
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tarfile
@@ -40,6 +41,9 @@ def prepare(source: Path, output: Path):
                            cwd=stage, env=environment, check=True)
             subprocess.run(['git', 'apply', '-'], input=patch_data,
                            cwd=stage, env=environment, check=True)
+        for overlay in (ROOT / 'uwp/runtime').glob('*'):
+            if overlay.is_file():
+                shutil.copyfile(overlay, stage / 'src/ui' / overlay.name)
         (stage / 'ssf2t-uwp-source.txt').write_text(
             revision + '\n' + '\n'.join(str(p.relative_to(ROOT)) for p in patches) + '\n')
         stage.rename(output)

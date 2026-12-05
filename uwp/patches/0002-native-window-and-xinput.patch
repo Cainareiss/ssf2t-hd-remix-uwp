@@ -1,0 +1,145 @@
+--- a/src/ui/CMakeLists.txt
++++ b/src/ui/CMakeLists.txt
+@@ -19,6 +19,11 @@
+     windowed_app_context.cpp
+     windowed_app_context_sdl.cpp
+ )
++
++if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
++    list(REMOVE_ITEM REXUI_CORE_SOURCES window_sdl.cpp windowed_app_context_sdl.cpp sdl_virtual_key.cpp)
++    list(APPEND REXUI_CORE_SOURCES window_winrt.cpp)
++endif()
+ 
+ # Optional overlay dialogs
+ set(REXUI_OVERLAY_SOURCES
+@@ -112,8 +117,12 @@
+     rexcore
+     renderdoc
+     imgui::imgui
+-    SDL3::SDL3
+ )
++if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
++    target_link_libraries(rexui PUBLIC windowsapp)
++else()
++    target_link_libraries(rexui PUBLIC SDL3::SDL3)
++endif()
+ target_link_libraries(rexui PRIVATE utf8cpp)
+ 
+ if(REXGLUE_FIDELITYFX_SOURCE_DIR AND EXISTS "${REXGLUE_FIDELITYFX_SOURCE_DIR}/sdk/include")
+--- a/src/input/CMakeLists.txt
++++ b/src/input/CMakeLists.txt
+@@ -29,10 +29,16 @@
+     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+ )
+-if(WIN32)
++if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
++    target_sources(rexinput PRIVATE xinput/xinput_input_driver.cpp)
++    target_link_libraries(rexinput PUBLIC xinputuap)
++elseif(WIN32)
+     target_sources(rexinput PRIVATE sdl/sdl_input_driver.cpp xinput/xinput_input_driver.cpp)
+ else()
+     target_sources(rexinput PRIVATE sdl/sdl_input_driver.cpp)
+ endif()
+ 
+-target_link_libraries(rexinput PUBLIC rexcore rexui SDL3::SDL3)
++target_link_libraries(rexinput PUBLIC rexcore rexui)
++if(NOT CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
++    target_link_libraries(rexinput PUBLIC SDL3::SDL3)
++endif()
+--- a/src/input/input_system.cpp
++++ b/src/input/input_system.cpp
+@@ -22,13 +22,20 @@
+ #include <rex/input/input_system.h>
+ #include <rex/input/mnk/mnk_input_driver.h>
+ #include <rex/input/nop/nop_input_driver.h>
++#if !defined(WINAPI_FAMILY) || WINAPI_FAMILY != WINAPI_FAMILY_APP
+ #include <rex/input/sdl/sdl_input_driver.h>
++#endif
+ #include <rex/input/state_merge.h>
+ #include <rex/input/xinput/xinput_input_driver.h>
+ #include <rex/logging.h>
+ 
++#if defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++REXCVAR_DEFINE_STRING(input_backend, "xinput", "Input", "Native UWP input backend")
++    .allowed({"xinput"});
++#else
+ REXCVAR_DEFINE_STRING(input_backend, "sdl", "Input", "Input backend: sdl, xinput")
+     .allowed({"sdl", "xinput"});
++#endif
+ 
+ REXCVAR_DEFINE_BOOL(guide_button, false, "Input", "Enable guide button pass-through");
+ 
+@@ -415,6 +422,7 @@
+     }
+ #endif
+ 
++#if !defined(WINAPI_FAMILY) || WINAPI_FAMILY != WINAPI_FAMILY_APP
+     if (REXCVAR_GET(input_backend) == "sdl") {
+       auto sdl_driver = std::make_unique<sdl::SDLInputDriver>(nullptr, 0);
+       if (sdl_driver->Setup() == X_STATUS_SUCCESS) {
+@@ -422,6 +430,8 @@
+       }
+     }
+ 
++#endif
++
+     // MnK driver (keyboard/mouse -> controller emulation)
+     auto mnk_driver = std::make_unique<mnk::MnkInputDriver>(nullptr, 0);
+     if (mnk_driver->Setup() == X_STATUS_SUCCESS) {
+--- a/src/input/xinput/xinput_input_driver.cpp
++++ b/src/input/xinput/xinput_input_driver.cpp
+@@ -89,6 +89,13 @@
+ }
+ 
+ X_STATUS XinputInputDriver::Setup() {
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++  // UWP imports the supported API through XInputUap, without desktop DLL loading.
++  XInputGetCapabilities_ = reinterpret_cast<void*>(&XInputGetCapabilities);
++  XInputGetState_ = reinterpret_cast<void*>(&XInputGetState);
++  XInputGetKeystroke_ = reinterpret_cast<void*>(&XInputGetKeystroke);
++  XInputSetState_ = reinterpret_cast<void*>(&XInputSetState);
++#else
+   HMODULE module = LoadLibraryW(L"xinput1_4.dll");
+   if (!module) {
+     return X_STATUS_DLL_NOT_FOUND;
+@@ -121,6 +128,7 @@
+   XInputGetKeystroke_ = xigk;
+   XInputSetState_ = xiss;
+   XInputEnable_ = xie;
++#endif
+ 
+   return X_STATUS_SUCCESS;
+ }
+--- a/cmake/rexglue_helpers.cmake
++++ b/cmake/rexglue_helpers.cmake
+@@ -77,8 +77,14 @@
+ function(rexglue_configure_target target_name)
+     cmake_parse_arguments(ARG "" "" "GPU_PLUGINS" ${ARGN})
+ 
++    if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
++        set(_rex_entry windowed_app_main_winrt.cpp)
++        target_link_libraries(${target_name} PRIVATE windowsapp)
++    else()
++        set(_rex_entry windowed_app_main_sdl.cpp)
++    endif()
+     target_sources(${target_name} PRIVATE
+-        ${REXGLUE_SHARE_DIR}/windowed_app_main_sdl.cpp
++        ${REXGLUE_SHARE_DIR}/${_rex_entry}
+         ${REXGLUE_SHARE_DIR}/rex_app.cpp)
+ 
+     target_compile_definitions(${target_name} PRIVATE
+--- a/cmake/rexglue_install.cmake
++++ b/cmake/rexglue_install.cmake
+@@ -127,6 +127,11 @@
+     src/ui/rex_app.cpp
+     DESTINATION ${CMAKE_INSTALL_DATADIR}/rexglue
+ )
++
++if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
++    install(FILES src/ui/windowed_app_main_winrt.cpp src/ui/windowed_app_context_winrt.h
++        DESTINATION ${CMAKE_INSTALL_DATADIR}/rexglue)
++endif()
+ 
+ # Install DXC API headers (vendored, for D3D12 backend)
+ if(REXGLUE_USE_D3D12)
