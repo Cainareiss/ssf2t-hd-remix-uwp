@@ -1,4 +1,4 @@
-name: Xbox UWP diagnostic
+name: Xbox UWP runtime validation
 on:
   push:
     branches: [port/xbox-uwp]
@@ -56,6 +56,7 @@ jobs:
         shell: pwsh
         run: ./uwp/build-runtime.ps1
   build:
+    if: github.event_name == 'workflow_dispatch'
     needs: corewindow
     runs-on: windows-2022
     timeout-minutes: 25

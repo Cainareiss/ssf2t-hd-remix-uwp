@@ -1,0 +1,205 @@
+diff --git a/src/ui/d3d12/d3d12_provider.cpp b/src/ui/d3d12/d3d12_provider.cpp
+--- a/src/ui/d3d12/d3d12_provider.cpp
++++ b/src/ui/d3d12/d3d12_provider.cpp
+@@ -21,7 +21,9 @@
+ #include <dxgi1_6.h>
+ #include <malloc.h>
+ 
++#if WINAPI_FAMILY != WINAPI_FAMILY_APP
+ #pragma comment(lib, "advapi32.lib")
++#endif
+ 
+ REXCVAR_DEFINE_BOOL(d3d12_debug, false, "UI/D3D12", "Enable Direct3D 12 and DXGI debug layer")
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+@@ -47,6 +49,10 @@
+ // The player's choice for this program in the Windows graphics settings: 1 power saving, 2 high
+ // performance, 0 if none.
+ uint32_t GetUserGpuPreference() {
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++  // The Xbox sandbox selects its adapter; desktop registry preferences do not apply.
++  return 0;
++#else
+   wchar_t path[1024];
+   DWORD path_length = GetModuleFileNameW(nullptr, path, DWORD(std::size(path)));
+   if (!path_length || path_length >= std::size(path)) {
+@@ -60,17 +66,23 @@
+   }
+   const wchar_t* preference = wcsstr(value, L"GpuPreference=");
+   return preference ? uint32_t(wcstoul(preference + 14, nullptr, 10)) : 0;
++#endif
+ }
+ 
+ }  // namespace
+ 
+ bool D3D12Provider::IsD3D12APIAvailable() {
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++  return SUCCEEDED(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0,
++                                    __uuidof(ID3D12Device), nullptr));
++#else
+   HMODULE library_d3d12 = LoadLibraryW(L"D3D12.dll");
+   if (!library_d3d12) {
+     return false;
+   }
+   FreeLibrary(library_d3d12);
+   return true;
++#endif
+ }
+ 
+ std::unique_ptr<D3D12Provider> D3D12Provider::Create() {
+@@ -128,6 +140,9 @@
+ }
+ 
+ bool D3D12Provider::EnableIncreaseBasePriorityPrivilege() {
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++  return false;
++#else
+   TOKEN_PRIVILEGES privileges;
+   privileges.PrivilegeCount = 1;
+   privileges.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+@@ -143,9 +158,18 @@
+       GetLastError() != ERROR_NOT_ALL_ASSIGNED;
+   CloseHandle(token);
+   return enabled;
++#endif
+ }
+ 
+ bool D3D12Provider::Initialize() {
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++  // System graphics APIs are imports; packaged optional tools use the package graph.
++  pfn_create_dxgi_factory2_ = &CreateDXGIFactory2;
++  pfn_d3d12_get_debug_interface_ = &D3D12GetDebugInterface;
++  pfn_d3d12_create_device_ = &D3D12CreateDevice;
++  pfn_d3d12_serialize_root_signature_ = &D3D12SerializeRootSignature;
++  pfn_dxgi_get_debug_interface1_ = nullptr;
++#else
+   // Load the core libraries.
+   library_dxgi_ = LoadLibraryW(L"dxgi.dll");
+   library_d3d12_ = LoadLibraryW(L"D3D12.dll");
+@@ -170,9 +194,15 @@
+     return false;
+   }
+ 
++#endif
++
+   // Load optional D3DCompiler_47.dll.
+   pfn_d3d_disassemble_ = nullptr;
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++  library_d3dcompiler_ = LoadPackagedLibrary(L"D3DCompiler_47.dll", 0);
++#else
+   library_d3dcompiler_ = LoadLibraryW(L"D3DCompiler_47.dll");
++#endif
+   if (library_d3dcompiler_) {
+     pfn_d3d_disassemble_ = pD3DDisassemble(GetProcAddress(library_d3dcompiler_, "D3DDisassemble"));
+     if (pfn_d3d_disassemble_ == nullptr) {
+@@ -188,7 +218,11 @@
+ 
+   // Load optional dxilconv.dll.
+   pfn_dxilconv_dxc_create_instance_ = nullptr;
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++  library_dxilconv_ = LoadPackagedLibrary(L"dxilconv.dll", 0);
++#else
+   library_dxilconv_ = LoadLibraryW(L"dxilconv.dll");
++#endif
+   if (library_dxilconv_) {
+     pfn_dxilconv_dxc_create_instance_ =
+         DxcCreateInstanceProc(GetProcAddress(library_dxilconv_, "DxcCreateInstance"));
+@@ -205,7 +239,11 @@
+ 
+   // Load optional dxcompiler.dll.
+   pfn_dxcompiler_dxc_create_instance_ = nullptr;
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++  library_dxcompiler_ = LoadPackagedLibrary(L"dxcompiler.dll", 0);
++#else
+   library_dxcompiler_ = LoadLibraryW(L"dxcompiler.dll");
++#endif
+   if (library_dxcompiler_) {
+     pfn_dxcompiler_dxc_create_instance_ =
+         DxcCreateInstanceProc(GetProcAddress(library_dxcompiler_, "DxcCreateInstance"));
+@@ -224,7 +262,8 @@
+   }
+ 
+   // Configure the DXGI debug info queue.
+-  if (REXCVAR_GET(d3d12_break_on_error) || REXCVAR_GET(d3d12_break_on_warning)) {
++  if (pfn_dxgi_get_debug_interface1_ &&
++      (REXCVAR_GET(d3d12_break_on_error) || REXCVAR_GET(d3d12_break_on_warning))) {
+     IDXGIInfoQueue* dxgi_info_queue;
+     if (SUCCEEDED(pfn_dxgi_get_debug_interface1_(0, IID_PPV_ARGS(&dxgi_info_queue)))) {
+       if (REXCVAR_GET(d3d12_break_on_error)) {
+@@ -499,7 +538,9 @@
+ 
+   // Get the graphics analysis interface, will silently fail if PIX is not
+   // attached.
+-  pfn_dxgi_get_debug_interface1_(0, IID_PPV_ARGS(&graphics_analysis_));
++  if (pfn_dxgi_get_debug_interface1_) {
++    pfn_dxgi_get_debug_interface1_(0, IID_PPV_ARGS(&graphics_analysis_));
++  }
+ 
+   return true;
+ }
+diff --git a/src/ui/CMakeLists.txt b/src/ui/CMakeLists.txt
+--- a/src/ui/CMakeLists.txt
++++ b/src/ui/CMakeLists.txt
+@@ -119,7 +119,7 @@
+     imgui::imgui
+ )
+ if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
+-    target_link_libraries(rexui PUBLIC windowsapp)
++    target_link_libraries(rexui PUBLIC windowsapp d3d12)
+ else()
+     target_link_libraries(rexui PUBLIC SDL3::SDL3)
+ endif()
+diff --git a/src/core/dynlib_win.cpp b/src/core/dynlib_win.cpp
+--- a/src/core/dynlib_win.cpp
++++ b/src/core/dynlib_win.cpp
+@@ -27,7 +27,23 @@
+ bool DynamicLibrary::Load(const std::filesystem::path& path, SymbolResolution /*mode*/) {
+   // Windows resolves all imports at load time; mode is informational only.
+   Close();
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++  if (path.is_absolute()) {
++    SetLastError(ERROR_INVALID_PARAMETER);
++    return false;
++  }
++  for (const auto& part : path) {
++    if (part == L"..") {
++      SetLastError(ERROR_INVALID_PARAMETER);
++      return false;
++    }
++  }
++  auto relative = path;
++  relative.make_preferred();
++  handle_ = static_cast<void*>(LoadPackagedLibrary(relative.c_str(), 0));
++#else
+   handle_ = static_cast<void*>(LoadLibraryW(path.c_str()));
++#endif
+   return handle_ != nullptr;
+ }
+ 
+diff --git a/src/system/gpu_plugin_loader.cpp b/src/system/gpu_plugin_loader.cpp
+--- a/src/system/gpu_plugin_loader.cpp
++++ b/src/system/gpu_plugin_loader.cpp
+@@ -21,6 +21,9 @@
+ #include <rex/logging.h>
+ #include <rex/platform.h>
+ #include <rex/platform/dynlib.h>
++#if REX_PLATFORM_WIN32
++#include <winapifamily.h>
++#endif
+ 
+ namespace rex::system {
+ 
+@@ -65,7 +68,13 @@
+   }
+ 
+   platform::DynamicLibrary library;
+-  if (!library.Load(path, platform::SymbolResolution::kImmediate)) {
++#if REX_PLATFORM_WIN32 && WINAPI_FAMILY == WINAPI_FAMILY_APP
++  // LoadPackagedLibrary requires a path relative to the package root.
++  auto load_path = path.filename();
++#else
++  const auto& load_path = path;
++#endif
++  if (!library.Load(load_path, platform::SymbolResolution::kImmediate)) {
+     REXSYS_ERROR("GPU plugin '{}' failed to load: {}", name, path.string());
+     return nullptr;
+   }
