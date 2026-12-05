@@ -10,7 +10,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 
-def prepare(source: Path, output: Path):
+def prepare(source: Path, output: Path, dependencies=False):
     baseline = dict(line.split('=', 1) for line in
                     (ROOT / 'patches/rexglue-sdk/baseline.env').read_text().splitlines()
                     if '=' in line and not line.startswith('#'))
@@ -28,6 +28,18 @@ def prepare(source: Path, output: Path):
                         '--output', str(archive.resolve()), 'HEAD'], check=True)
         with tarfile.open(archive) as package:
             package.extractall(stage, filter='data')
+        if dependencies:
+            status = subprocess.check_output(['git', '-C', str(source), 'submodule', 'status', '--recursive'], text=True)
+            for line in status.splitlines():
+                if not line.startswith(' '):
+                    raise RuntimeError('Submodule missing or not at its pinned commit: ' + line)
+                relative = line.split()[1]
+                destination = stage / relative
+                destination.mkdir(parents=True, exist_ok=True)
+                subprocess.run(['git', '-C', str(source / relative), 'archive', '--format=tar',
+                                '--output', str(archive.resolve()), 'HEAD'], check=True)
+                with tarfile.open(archive) as package:
+                    package.extractall(destination, filter='data')
         patches = sorted(p for p in (ROOT / 'patches/rexglue-sdk').glob('*.patch')
                          if not p.name.endswith('.linux.patch'))
         patches += sorted((ROOT / 'uwp/patches').glob('*.patch'))
@@ -44,6 +56,7 @@ def prepare(source: Path, output: Path):
         for overlay in (ROOT / 'uwp/runtime').glob('*'):
             if overlay.is_file():
                 shutil.copyfile(overlay, stage / 'src/ui' / overlay.name)
+        shutil.copytree(ROOT / 'uwp/runtime/audio', stage / 'src/audio/uwp', dirs_exist_ok=True)
         (stage / 'ssf2t-uwp-source.txt').write_text(
             revision + '\n' + '\n'.join(str(p.relative_to(ROOT)) for p in patches) + '\n')
         stage.rename(output)
@@ -53,5 +66,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--with-dependencies', action='store_true')
     args = parser.parse_args()
-    prepare(args.source.resolve(), args.output.resolve())
+    prepare(args.source.resolve(), args.output.resolve(), args.with_dependencies)

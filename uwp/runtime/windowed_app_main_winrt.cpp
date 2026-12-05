@@ -1,5 +1,6 @@
 // IFrameworkView entry point. Links to the real REX_DEFINE_APP game factory.
 // Intentionally not included in the standalone XAML diagnostic package.
+#include <windows.h>
 #include <rex/cvar.h>
 #include <rex/ui/windowed_app.h>
 #include "windowed_app_context_winrt.h"

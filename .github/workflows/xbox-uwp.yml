@@ -31,6 +31,30 @@ jobs:
       - name: Compile and link the native UWP surface
         shell: pwsh
         run: ./uwp/check-surface.ps1
+  runtime:
+    needs: corewindow
+    runs-on: windows-2022
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: rexglue/rexglue-sdk
+          ref: f5337cdc947ff6d4c4196737e2c807a48f2a1fc2
+          path: out/rexglue-upstream
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+          uwp: true
+      - name: Prepare complete runtime source
+        run: python uwp/prepare-runtime.py --source out/rexglue-upstream --output out/rexglue-uwp --with-dependencies
+      - name: Build full UWP runtime and Xenos plugin
+        shell: pwsh
+        run: ./uwp/build-runtime.ps1
   build:
     needs: corewindow
     runs-on: windows-2022
