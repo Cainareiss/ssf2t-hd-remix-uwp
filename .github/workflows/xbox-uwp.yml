@@ -1,0 +1,26 @@
+name: Xbox UWP diagnostic
+on:
+  push:
+    branches: [port/xbox-uwp]
+    paths: ['uwp/**', 'src/**', '.github/workflows/xbox-uwp.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+          uwp: true
+      - name: Build, package and verify signature
+        shell: pwsh
+        run: ./uwp/build.ps1 -Revision ${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SSF2T-UWP-Diagnostico-x64-${{ github.run_number }}
+          path: out/uwp/kit/
+          if-no-files-found: error

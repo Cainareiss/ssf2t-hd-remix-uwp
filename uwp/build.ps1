@@ -1,0 +1,54 @@
+# Run in an x64 UWP Visual Studio 2022 developer shell with the Windows 10/11 SDK.
+param([int]$Revision = 1)
+$ErrorActionPreference = 'Stop'
+if ($Revision -lt 1 -or $Revision -gt 65535) { throw "Invalid revision: $Revision" }
+$root = (Resolve-Path "$PSScriptRoot/..").Path
+$out = "$root/out/uwp"
+$stage = "$out/stage"
+$kit = "$out/kit"
+New-Item -ItemType Directory -Force "$stage/Assets","$kit/Dependencies/x64","$out/obj" | Out-Null
+$version = "0.1.0.$Revision"
+$sdk = Join-Path $env:WindowsSdkDir "bin/$($env:WindowsSDKVersion.TrimEnd('\'))/x64"
+$cppwinrt = Join-Path $env:WindowsSdkDir "Include/$($env:WindowsSDKVersion.TrimEnd('\'))/cppwinrt"
+$files = @('uwp/app.cpp','src/game_files.cpp','src/stfs.cpp','src/localization/game_text.cpp',
+    'src/localization/pt_br_game_text.cpp','src/localization/ui_text.cpp','src/localization/pt_br_ui_text.cpp')
+Push-Location "$out/obj"
+try {
+    $sources = $files | ForEach-Object { Join-Path $root $_ }
+    & cl /nologo /std:c++20 /EHsc /bigobj /O2 /Gy /MD /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /DWINAPI_FAMILY=WINAPI_FAMILY_APP /DSSF2T_TITLE_UPDATE_IMAGE=0 "/I$root/src" "/I$cppwinrt" $sources /link /SUBSYSTEM:WINDOWS /APPCONTAINER /OPT:REF windowsapp.lib d3d12.lib "/OUT:$stage/SSF2T-UWP.exe"
+    if ($LASTEXITCODE) { throw 'UWP compilation or linking failed.' }
+} finally { Pop-Location }
+Add-Type -AssemblyName System.Drawing
+$bitmap = [Drawing.Bitmap]::new("$root/packaging/icons/app-icon-256.png")
+try {
+    foreach ($logo in @{StoreLogo=50; Logo44=44; Logo150=150}.GetEnumerator()) {
+        $size = [Drawing.Size]::new($logo.Value,$logo.Value)
+        $resized = [Drawing.Bitmap]::new($bitmap,$size)
+        try { $resized.Save("$stage/Assets/$($logo.Key).png",[Drawing.Imaging.ImageFormat]::Png) }
+        finally { $resized.Dispose() }
+    }
+} finally { $bitmap.Dispose() }
+[xml]$manifest = Get-Content "$PSScriptRoot/AppxManifest.xml" -Raw -Encoding utf8
+$manifest.Package.Identity.Version = $version
+$manifest.Save("$stage/AppxManifest.xml")
+Copy-Item "$root/LICENSE" "$stage/LICENSE.txt"
+$msix = "$kit/SSF2T-UWP-Diagnostico-$version-x64.msix"
+& "$sdk/makeappx.exe" pack /d $stage /p $msix /o
+if ($LASTEXITCODE) { throw 'MSIX validation failed.' }
+$cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=Cainareiss.SSF2T.Test' -KeyUsage DigitalSignature -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}')
+try {
+    Export-Certificate -Cert $cert -FilePath "$kit/SSF2T-UWP-Test.cer" | Out-Null
+    & "$sdk/signtool.exe" sign /fd SHA256 /s My /sha1 $cert.Thumbprint $msix
+    if ($LASTEXITCODE) { throw 'MSIX signing failed.' }
+    Import-Certificate -FilePath "$kit/SSF2T-UWP-Test.cer" -CertStoreLocation Cert:\CurrentUser\TrustedPeople | Out-Null
+    & "$sdk/signtool.exe" verify /pa $msix
+    if ($LASTEXITCODE) { throw 'MSIX signature verification failed.' }
+} finally {
+    Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+    Remove-Item "Cert:\CurrentUser\TrustedPeople\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+}
+$vclibs = Get-ChildItem "$env:VSINSTALLDIR/VC/Redist/MSVC" -Recurse -Filter 'Microsoft.VCLibs.x64.14.00.appx' |
+    Where-Object FullName -NotMatch '[\\/]Debug[\\/]' | Select-Object -First 1
+if (!$vclibs) { $vclibs=Get-Item "${env:ProgramFiles(x86)}/Microsoft SDKs/Windows Kits/10/ExtensionSDKs/Microsoft.VCLibs/14.0/Appx/Retail/x64/Microsoft.VCLibs.x64.14.00.appx" }
+Copy-Item $vclibs.FullName "$kit/Dependencies/x64/"
+Copy-Item "$PSScriptRoot/README.md" "$kit/"

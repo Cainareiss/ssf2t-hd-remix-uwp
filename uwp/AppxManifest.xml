@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         IgnorableNamespaces="uap">
+  <Identity Name="Cainareiss.SSF2THDRemix.UWP" Publisher="CN=Cainareiss.SSF2T.Test" Version="0.1.0.0" ProcessorArchitecture="x64"/>
+  <Properties>
+    <DisplayName>SSF2T HD Remix · Teste UWP</DisplayName>
+    <PublisherDisplayName>Cainareiss</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/>
+    <PackageDependency Name="Microsoft.VCLibs.140.00" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" MinVersion="14.0.0.0"/>
+  </Dependencies>
+  <Resources><Resource Language="pt-BR"/></Resources>
+  <Applications>
+    <Application Id="SSF2T" Executable="SSF2T-UWP.exe" EntryPoint="SSF2T.App">
+      <uap:VisualElements DisplayName="SSF2T HD Remix · Teste UWP" Description="Verificação dos arquivos e do dispositivo gráfico do Xbox"
+        Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" BackgroundColor="#171B23"/>
+    </Application>
+  </Applications>
+</Package>
