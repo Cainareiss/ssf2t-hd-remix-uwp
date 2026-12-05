@@ -81,16 +81,24 @@ if they differ. Restarting from the launcher starts the original AppImage file, 
 
 ## Building the AppImage
 
-Run on Linux or WSL, after `tools/codegen.ps1` has generated `generated/base` and `generated/tu` (the game versions
-0.0.1.3 and 0.0.2.3) on Windows, which needs `default.xexp` for `generated/tu`. No game file is needed here; the build only
-checks that the generated code matches `config/guest`:
+The guest images can be generated on Linux from your own XBLA package. The extractor accepts an STFS package
+directly or a ZIP containing one STFS package. It verifies the title ID and unpacks the base game into
+`game/extracted`. The code generator downloads ReXGlue 0.10.0 with a SHA-256 check, verifies the game version,
+and writes the generated C++ under `generated/base`.
 
 ```sh
+python3 tools/extract_stfs.py game-package.zip game/extracted
+python3 tools/codegen-linux.py
+python3 tools/codegen-linux.py --check
 tools/package-linux.sh            # incremental Release build, then package
 tools/package-linux.sh --clean    # clean Release build first
 tools/package-linux.sh --verify-only dist/SSF2THDRemix-v0.4.0-x86_64.AppImage
 tools/test.sh                     # the headless Linux parity gate (tools/test.ps1 runs it in WSL)
 ```
+
+For the optional Title Update, extract it into a separate empty folder, copy its `default.xexp` beside the base
+game's `default.xex`, and run `python3 tools/codegen-linux.py --title-update`. This generates the updated game
+image as well as the base image. The Title Update is only needed for version 0.0.2.3.
 
 Releases are built on Ubuntu 20.04 (glibc 2.31); the script stops on a newer machine and if any packaged library needs
 glibc above 2.31. `tools/setup-linux-build-env.sh` prepares a clean Ubuntu 20.04 machine as root (clang 20, the GCC 13
