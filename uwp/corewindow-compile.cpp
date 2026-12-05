@@ -4,7 +4,7 @@
 #include <d3d12.h>
 #include <winrt/base.h>
 
-HRESULT CompileCoreWindowSurface(IDXGIFactory2* factory, ID3D12CommandQueue* queue) {
+__declspec(dllexport) HRESULT CompileCoreWindowSurface(IDXGIFactory2* factory, ID3D12CommandQueue* queue) {
     auto window = winrt::Windows::UI::Core::CoreWindow::GetForCurrentThread();
     rex::ui::WinRTCoreWindowSurface surface(window);
     uint32_t width = 0, height = 0;

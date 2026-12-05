@@ -6,6 +6,6 @@ $out = "$PSScriptRoot/../out/uwp-surface-check"
 New-Item -ItemType Directory -Force $out | Out-Null
 Push-Location $out
 try {
-    & cl /nologo /std:c++20 /EHsc /MD /utf-8 /DNOMINMAX /DWINAPI_FAMILY=WINAPI_FAMILY_APP "/I$Runtime/include" "/I$cppwinrt" /LD "$Runtime/src/ui/surface_win.cpp" "$PSScriptRoot/corewindow-compile.cpp" /link /APPCONTAINER /NOENTRY /OPT:NOREF windowsapp.lib dxgi.lib d3d12.lib /OUT:corewindow-check.dll
+    & cl /nologo /std:c++20 /EHsc /MD /utf-8 /DNOMINMAX /DWINAPI_FAMILY=WINAPI_FAMILY_APP "/I$Runtime/include" "/I$cppwinrt" /LD "$Runtime/src/ui/surface_win.cpp" "$PSScriptRoot/corewindow-compile.cpp" /link /APPCONTAINER /SUBSYSTEM:WINDOWS /OPT:NOREF windowsapp.lib dxgi.lib d3d12.lib /OUT:corewindow-check.dll
     if ($LASTEXITCODE) { throw 'CoreWindow surface did not compile/link for UWP.' }
 } finally { Pop-Location }
