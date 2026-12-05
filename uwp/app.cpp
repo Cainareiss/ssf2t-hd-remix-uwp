@@ -6,13 +6,14 @@
 #include <winrt/Windows.ApplicationModel.Activation.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
-#include <winrt/Windows.Storage.h>
 #include <winrt/Windows.UI.Core.h>
 #include <winrt/Windows.UI.Xaml.h>
 #include <winrt/Windows.UI.Xaml.Controls.h>
+#include <winrt/Windows.UI.Xaml.Controls.Primitives.h>
 #include <winrt/Windows.UI.Xaml.Input.h>
 
 #include "game_files.h"
+#include "platform.h"
 
 using namespace winrt;
 using namespace Windows::UI::Xaml;
@@ -91,9 +92,8 @@ struct XboxApp : ApplicationT<XboxApp> {
         apartment_context ui;
         std::wstring message;
         try {
-            auto root = Windows::Storage::ApplicationData::Current().LocalFolder().Path();
             co_await resume_background();
-            auto folder = std::filesystem::path(root.c_str()) / L"game";
+            auto folder = ssf2t::PortFolder() / L"game";
             std::filesystem::create_directories(folder);
             message = FileStatus(ssf2t::CheckGameFiles(folder)) + L"\n" + CheckGraphics();
         } catch (hresult_error const& e) {

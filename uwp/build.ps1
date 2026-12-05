@@ -10,12 +10,16 @@ New-Item -ItemType Directory -Force "$stage/Assets","$kit/Dependencies/x64","$ou
 $version = "0.1.0.$Revision"
 $sdk = Join-Path $env:WindowsSdkDir "bin/$($env:WindowsSDKVersion.TrimEnd('\'))/x64"
 $cppwinrt = Join-Path $env:WindowsSdkDir "Include/$($env:WindowsSDKVersion.TrimEnd('\'))/cppwinrt"
-$files = @('uwp/app.cpp','src/game_files.cpp','src/stfs.cpp','src/localization/game_text.cpp',
-    'src/localization/pt_br_game_text.cpp','src/localization/ui_text.cpp','src/localization/pt_br_ui_text.cpp')
+$files = @('uwp/app.cpp','src/port_folder.cpp','src/game_files.cpp','src/stfs.cpp','src/localization/game_text.cpp',
+    'src/localization/ui_text.cpp')
 Push-Location "$out/obj"
 try {
+    # The project's generated translation tables exceed MSVC's per-literal limit.
+    $clang = Join-Path $env:VSINSTALLDIR 'VC/Tools/Llvm/x64/bin/clang-cl.exe'
+    & $clang /nologo /std:c++20 /MD /O2 /utf-8 /DWINAPI_FAMILY=WINAPI_FAMILY_APP "/I$root/src" /c "$root/src/localization/pt_br_game_text.cpp" "$root/src/localization/pt_br_ui_text.cpp"
+    if ($LASTEXITCODE) { throw 'Failed to compile translation tables.' }
     $sources = $files | ForEach-Object { Join-Path $root $_ }
-    & cl /nologo /std:c++20 /EHsc /bigobj /O2 /Gy /MD /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /DWINAPI_FAMILY=WINAPI_FAMILY_APP /DSSF2T_TITLE_UPDATE_IMAGE=0 "/I$root/src" "/I$cppwinrt" $sources /link /SUBSYSTEM:WINDOWS /APPCONTAINER /OPT:REF windowsapp.lib d3d12.lib "/OUT:$stage/SSF2T-UWP.exe"
+    & cl /nologo /std:c++20 /EHsc /bigobj /O2 /Gy /MD /utf-8 /DUNICODE /D_UNICODE /DNOMINMAX /DWINAPI_FAMILY=WINAPI_FAMILY_APP /DSSF2T_TITLE_UPDATE_IMAGE=0 "/I$root/src" "/I$cppwinrt" $sources pt_br_game_text.obj pt_br_ui_text.obj /link /SUBSYSTEM:WINDOWS /APPCONTAINER /OPT:REF windowsapp.lib d3d12.lib "/OUT:$stage/SSF2T-UWP.exe"
     if ($LASTEXITCODE) { throw 'UWP compilation or linking failed.' }
 } finally { Pop-Location }
 Add-Type -AssemblyName System.Drawing
