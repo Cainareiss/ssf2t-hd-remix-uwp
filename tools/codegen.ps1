@@ -87,7 +87,9 @@ function Build-GuestImage($Item, $PatchSource) {
     Assert-GuestStaging $Item
 
     $log = Join-Path $paths.Work 'codegen.log'
-    $extra = if ($Force -or @(Get-MissingGuestFiles $paths.Raw).Count) { @('--ignore-stamp') } else { @() }
+    # Keep an array even when the pipeline emits only one argument. Splatting a
+    # scalar string expands it character-by-character in PowerShell.
+    [string[]]$extra = if ($Force -or @(Get-MissingGuestFiles $paths.Raw).Count) { @('--ignore-stamp') } else { @() }
     Push-Location $root
     try {
         # rexglue logs to stderr; in Windows PowerShell 5.1 that would trip 'Stop', so judge by exit code.
