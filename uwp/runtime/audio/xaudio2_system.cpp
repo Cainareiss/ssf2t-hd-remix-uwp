@@ -13,6 +13,8 @@
 #include <mutex>
 #include <thread>
 
+REXCVAR_DEFINE_BOOL(audio_mute, false, "Audio", "Mute audio output");
+
 namespace rex::audio::uwp {
 class Driver final : public AudioDriver, public IXAudio2VoiceCallback, public IXAudio2EngineCallback {
  public:
