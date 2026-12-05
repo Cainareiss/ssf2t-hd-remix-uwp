@@ -1,0 +1,26 @@
+diff --git a/src/system/CMakeLists.txt b/src/system/CMakeLists.txt
+--- a/src/system/CMakeLists.txt
++++ b/src/system/CMakeLists.txt
+@@ -49,6 +49,9 @@
+ )
+ 
+ add_library(rexruntime SHARED ${REXSYSTEM_SOURCES})
++if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
++    target_sources(rexruntime PRIVATE ../ui/dllmain_winrt.cpp)
++endif()
+ add_library(rex::runtime ALIAS rexruntime)
+ add_library(rex::system ALIAS rexruntime)
+ add_library(rex::kernel ALIAS rexruntime)
+diff --git a/src/graphics/CMakeLists.txt b/src/graphics/CMakeLists.txt
+--- a/src/graphics/CMakeLists.txt
++++ b/src/graphics/CMakeLists.txt
+@@ -98,6 +98,9 @@
+ endif()
+ 
+ add_library(rexgpu-xenos SHARED ${REXGPU_XENOS_SOURCES})
++if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
++    target_sources(rexgpu-xenos PRIVATE ../ui/dllmain_winrt.cpp)
++endif()
+ add_library(rex::gpu-xenos ALIAS rexgpu-xenos)
+ 
+ set_target_properties(rexgpu-xenos PROPERTIES

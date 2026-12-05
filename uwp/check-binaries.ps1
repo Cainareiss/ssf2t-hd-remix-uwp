@@ -17,6 +17,9 @@ foreach ($binary in $binaries) {
     }
     $imports = (& dumpbin /nologo /imports $binary.FullName 2>&1) -join "`n"
     if ($LASTEXITCODE) { throw "Cannot inspect imports of $($binary.Name)" }
+    if ($imports -match '(?im)^\s*[0-9a-f]+\s+DllMain\s*$') {
+        throw "$($binary.Name) imports another DLL's entry point instead of defining its own"
+    }
     if ($imports -match '(?im)^\s*(SDL\d*|USER32|GDI32|SHELL32|XINPUT1_[0-9]|MSVCRT)\.dll\s*$') {
         throw "$($binary.Name) imports a desktop backend: $($Matches[0].Trim())"
     }
