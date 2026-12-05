@@ -26,12 +26,23 @@ O patch CoreWindow adiciona uma superfície que mantém a referência à janela 
 
 O Actions aplica toda a sequência de patches e compila/linka a implementação da superfície com `WINAPI_FAMILY_APP`. Essa verificação não compila o presenter inteiro nem executa o jogo. O app XAML de diagnóstico continua independente: uma janela XAML já possui sua swap chain; a superfície CoreWindow precisa de um host nativo `IFrameworkView`.
 
-### Trabalho necessário para executar uma luta
+### Integração nativa em andamento
 
-- Implementar `Window` e `WindowedAppContext` nativos para CoreWindow/CoreDispatcher, incluindo suspensão, retomada, redimensionamento e retorno do controle.
-- Adaptar o monitor/vblank do presenter: a implementação atual ainda consulta `MonitorFromWindow` e HWND.
-- Substituir os backends SDL3 de entrada e áudio por backends compatíveis com UWP e conectar os controles ao runtime. SDL3 removeu o suporte a UWP; compilar o backend SDL atual com uma definição não resolve isso.
-- Compilar o runtime e o plugin Xenos completos como UWP, corrigir os demais usos de APIs desktop e ligar o código recompilado.
-- Executar no console para confirmar imagem, áudio, controles e uma luta completa.
+O preparador inclui os adaptadores `Window` e `WindowedAppContext` para CoreWindow/CoreDispatcher e uma entrada `IFrameworkView` que chama a fábrica real `REX_DEFINE_APP`. O tratamento de Voltar marca o evento como atendido. Os callbacks de repintura mantêm um estado separado da janela para não usar uma janela destruída.
+
+Os patches selecionam XInputUap, sem carregar a DLL desktop, e XAudio2 em WindowsStore. O áudio usa uma thread MTA para manter e encerrar os objetos, buffers limitados a 64 quadros e o conversor estéreo do SDK. O worker e a decodificação XMA existentes continuam responsáveis pelo áudio do jogo. A reconexão de dispositivo de áudio e a suspensão/retomada completa ainda precisam ser exercitadas e concluídas.
+
+`uwp/check-surface.ps1` liga a superfície e compila os adaptadores contra os cabeçalhos reais. `uwp/build-runtime.ps1` tenta compilar `rexruntime` e `rexgpu-xenos` completos. Compilar os adaptadores isoladamente não significa que o runtime completo foi ligado ou executado.
+
+Para a preparação completa, inicialize os submódulos no checkout fixado e acrescente `--with-dependencies`. O preparador verifica os commits dos submódulos e exporta seu conteúdo versionado.
+
+### Ainda necessário para uma versão jogável
+
+- Resolver os erros da compilação e ligação completa do runtime UWP e conferir suas importações de APIs.
+- Adaptar as chamadas desktop do host específico do SSF2T e ligar os arquivos recompilados do jogo ao runtime nativo.
+- Concluir suspensão/retomada, recuperação do dispositivo gráfico/áudio e validar os callbacks em execução.
+- Gerar o pacote com o executável real e executar no console: boot do jogo, partida completa, imagem, áudio e controles.
+
+O executável XAML e o MSIX de diagnóstico continuam independentes do host nativo. Eles não executam o jogo e não validam os backends nativos. Os dados e fontes derivados do jogo não são publicados no repositório.
 
 Referências: [swap chain CoreWindow](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/nf-dxgi1_2-idxgifactory2-createswapchainforcorewindow), [plataformas Windows do SDL3](https://wiki.libsdl.org/SDL3/README-windows).

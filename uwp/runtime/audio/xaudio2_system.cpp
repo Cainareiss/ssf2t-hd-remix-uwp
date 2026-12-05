@@ -14,7 +14,7 @@
 #include <thread>
 
 namespace rex::audio::uwp {
-class Driver final : public AudioDriver, public IXAudio2VoiceCallback {
+class Driver final : public AudioDriver, public IXAudio2VoiceCallback, public IXAudio2EngineCallback {
  public:
   Driver(memory::Memory* memory, rex::thread::Semaphore* semaphore)
       : AudioDriver(memory), semaphore_(semaphore) {}
@@ -27,6 +27,7 @@ class Driver final : public AudioDriver, public IXAudio2VoiceCallback {
       bool ok = false;
       if (SUCCEEDED(com)) {
         ok = SUCCEEDED(XAudio2Create(engine_.GetAddressOf(), 0, XAUDIO2_DEFAULT_PROCESSOR));
+        if (ok) ok = SUCCEEDED(engine_->RegisterForCallbacks(this));
         if (ok) ok = SUCCEEDED(engine_->CreateMasteringVoice(&master_));
         WAVEFORMATEX format{};
         format.wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
@@ -45,6 +46,7 @@ class Driver final : public AudioDriver, public IXAudio2VoiceCallback {
       }
       // Caller has stopped submitting before signalling shutdown. DestroyVoice
       // waits for outstanding callbacks before the frame storage is destroyed.
+      if (engine_) engine_->UnregisterForCallbacks(this);
       if (voice_) { voice_->DestroyVoice(); voice_ = nullptr; }
       if (master_) { master_->DestroyVoice(); master_ = nullptr; }
       engine_.Reset();
@@ -71,7 +73,7 @@ class Driver final : public AudioDriver, public IXAudio2VoiceCallback {
     buffer.pAudioData = reinterpret_cast<BYTE const*>(frame->samples.data());
     buffer.PlayLength = 256;
     buffer.pContext = frame;
-    if (FAILED(voice_->SubmitSourceBuffer(&buffer))) {
+    if (FAILED(voice_->SubmitSourceBuffer(&buffer)) || failed_.load()) {
       failed_.store(true);
       Complete(frame);
     }
@@ -90,6 +92,14 @@ class Driver final : public AudioDriver, public IXAudio2VoiceCallback {
     failed_.store(true);
     Complete(static_cast<Frame*>(context));
   }
+  void STDMETHODCALLTYPE OnCriticalError(HRESULT) override {
+    failed_.store(true);
+    // Recover worker tokens even if a disconnected endpoint never returns
+    // OnBufferEnd. New submissions observe failed_ and release their token.
+    for (auto& frame : frames_) Complete(&frame);
+  }
+  void STDMETHODCALLTYPE OnProcessingPassStart() override {}
+  void STDMETHODCALLTYPE OnProcessingPassEnd() override {}
   void STDMETHODCALLTYPE OnStreamEnd() override {}
   void STDMETHODCALLTYPE OnVoiceProcessingPassEnd() override {}
   void STDMETHODCALLTYPE OnVoiceProcessingPassStart(UINT32) override {}
