@@ -54,6 +54,10 @@ jobs:
       - name: Prepare native runtime
         working-directory: port
         run: python uwp/prepare-runtime.py --source out/rexglue-upstream --output out/rexglue-uwp --with-dependencies
+      - name: Check native host and platform adapters
+        shell: pwsh
+        working-directory: port
+        run: ./uwp/check-surface.ps1
       - name: Compile game and runtime
         shell: pwsh
         working-directory: port
