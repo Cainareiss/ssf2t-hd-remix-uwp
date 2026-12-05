@@ -1,0 +1,72 @@
+name: Native SSF2T UWP package
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Public port commit to build
+        required: true
+        default: port/xbox-uwp
+      revision:
+        description: MSIX revision (1-65535)
+        required: true
+        default: '1'
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.event.repository.private == true
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: private-input
+          sparse-checkout: default.xex
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Cainareiss/ssf2t-hd-remix-uwp
+          ref: ${{ inputs.source_ref }}
+          path: port
+      - uses: actions/checkout@v4
+        with:
+          repository: rexglue/rexglue-sdk
+          ref: f5337cdc947ff6d4c4196737e2c807a48f2a1fc2
+          path: port/out/rexglue-upstream
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+          uwp: true
+      - name: Generate real base image from private input
+        shell: pwsh
+        working-directory: port
+        run: |
+          New-Item -ItemType Directory -Force game/extracted | Out-Null
+          Copy-Item ../private-input/default.xex game/extracted/default.xex
+          ./tools/codegen.ps1 -Variant base
+          if ($LASTEXITCODE) { throw 'Native code generation failed' }
+          python tools/codegen-linux.py --check
+          if ($LASTEXITCODE) { throw 'Generated image validation failed' }
+      - name: Prepare native runtime
+        working-directory: port
+        run: python uwp/prepare-runtime.py --source out/rexglue-upstream --output out/rexglue-uwp --with-dependencies
+      - name: Compile game and runtime
+        shell: pwsh
+        working-directory: port
+        run: ./uwp/build-runtime.ps1 -Game
+      - name: Package and verify native MSIX
+        shell: pwsh
+        working-directory: port
+        env:
+          MSIX_REVISION: ${{ inputs.revision }}
+        run: ./uwp/build.ps1 -NativeBinaries out/build/uwp-game/bin -Revision ([int]$env:MSIX_REVISION)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SSF2T-UWP-native-${{ github.run_number }}
+          path: port/out/uwp-native/kit/
+          if-no-files-found: error
+          retention-days: 1

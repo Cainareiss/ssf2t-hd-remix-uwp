@@ -58,6 +58,9 @@ jobs:
       - name: Build full UWP runtime and Xenos plugin
         shell: pwsh
         run: ./uwp/build-runtime.ps1
+      - name: Inspect runtime binary architecture and imports
+        shell: pwsh
+        run: ./uwp/check-binaries.ps1 -Directory out/rexglue-uwp/out/win-amd64
       - uses: actions/upload-artifact@v4
         with:
           name: SSF2T-UWP-runtime-${{ github.run_number }}

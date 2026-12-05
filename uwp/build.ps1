@@ -18,6 +18,7 @@ if ($native) {
             throw "Native game package requires $required; no diagnostic fallback is permitted."
         }
     }
+    & "$PSScriptRoot/check-binaries.ps1" -Directory $NativeBinaries
     Copy-Item "$NativeBinaries/ssf2t_uwp.exe" "$stage/SSF2T-UWP.exe"
     Copy-Item "$NativeBinaries/rexruntime.dll", "$NativeBinaries/rexgpu-xenos.dll" $stage
 } else {
