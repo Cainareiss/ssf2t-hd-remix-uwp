@@ -34,7 +34,7 @@ struct GameView : implements<GameView, IFrameworkView> {
   void Load(hstring const&) {}
   void Run() {
     char name[] = "ssf2t-uwp";
-    char* argv[] = {name};
+    char* argv[] = {name, nullptr};
     rex::cvar::Init(1, argv);
     rex::cvar::SetFlagByName("fullscreen", "true");
     rex::cvar::SetFlagByName("log_file", to_string(Windows::Storage::ApplicationData::Current().LocalFolder().Path()) + "/ssf2t-runtime.log");

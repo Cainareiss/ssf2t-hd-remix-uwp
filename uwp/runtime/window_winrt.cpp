@@ -46,6 +46,7 @@ class WindowWinRT final : public Window {
     back_ = SystemNavigationManager::GetForCurrentView().BackRequested(winrt::auto_revoke,
         [](auto const&, BackRequestedEventArgs const& args) { args.Handled(true); });
     ApplyNewFullscreen();
+    ApplyNewCursorVisibility(CursorVisibility::kVisible);
     window_.Activate();
     Resize();
     WindowDestructionReceiver guard(this);
@@ -66,6 +67,11 @@ class WindowWinRT final : public Window {
     auto view = winrt::Windows::UI::ViewManagement::ApplicationView::GetForCurrentView();
     if (IsFullscreen()) view.TryEnterFullScreenMode(); else view.ExitFullScreenMode();
     OnDesiredFullscreenUpdate(view.IsFullScreenMode());
+  }
+  void ApplyNewCursorVisibility(CursorVisibility) override {
+    if (!window_) return;
+    window_.PointerCursor(GetCursorVisibility() == CursorVisibility::kVisible
+        ? CoreCursor(CoreCursorType::Arrow, 0) : nullptr);
   }
   std::unique_ptr<Surface> CreateSurfaceImpl(Surface::TypeFlags allowed) override {
     if (window_ && (allowed & Surface::kTypeFlag_WinRTCoreWindow))
