@@ -14,7 +14,7 @@ No diagnóstico, ao abrir, o programa cria `LocalState/game`, verifica os arquiv
 
 A partir de um terminal de desenvolvimento x64 UWP do Visual Studio 2022, execute `pwsh -File uwp/build.ps1`. O pacote de teste e a dependência ficam em `out/uwp/kit`. A branch `port/xbox-uwp` também tem uma compilação para Windows no GitHub Actions.
 
-O executável do diagnóstico é independente do código gerado do jogo. Para compilar a imagem base, o projeto original verifica o SHA-256 de `game/extracted/default.xex` e executa `tools/codegen.ps1` com ReXGlue 0.10.0. O Title Update é opcional. Os dados do jogo e a saída de recompilação ficam fora do Git. O host mínimo nativo, a superfície CoreWindow, XInputUap e XAudio2 estão implementados. O runtime completo e o plugin Xenos foram compilados e ligados no Actions; falta concluir a ligação do host com a imagem recompilada e validar o pacote no console.
+O executável do diagnóstico é independente do código gerado do jogo. Para compilar a imagem base, o projeto original verifica o SHA-256 de `game/extracted/default.xex` e executa `tools/codegen.ps1` com ReXGlue 0.10.0. O Title Update é opcional. Os dados do jogo e a saída de recompilação ficam fora do Git. O host mínimo nativo, a superfície CoreWindow, XInputUap e XAudio2 estão implementados. O runtime completo e o plugin Xenos foram compilados e ligados no Actions; a validação do host com a imagem recompilada e do pacote no console permanece necessária.
 
 ## Camada gráfica nativa (em integração)
 
@@ -50,7 +50,7 @@ no runner Windows. Mesmo quando passar, isso não comprova disponibilidade ou
 funcionamento dentro do AppContainer do Xbox; essa é uma pendência explícita.
 
 - Conferir as importações dos binários finais e sua disponibilidade dentro do AppContainer do Xbox.
-- Concluir a ligação e validação do host mínimo com os arquivos recompilados reais do jogo.
+- Validar o host mínimo no console com os arquivos recompilados reais do jogo.
 - Concluir suspensão/retomada, recuperação do dispositivo gráfico/áudio e validar os callbacks em execução.
 - Gerar o pacote com o executável real e executar no console: boot do jogo, partida completa, imagem, áudio e controles.
 
@@ -95,7 +95,8 @@ elimina essa transferência intermediária; a entrega do pacote final ainda usa
 artefatos e depende de cota disponível. Não há publicação automática de releases.
 
 `uwp/check-binaries.ps1` verifica arquitetura x64, a marca AppContainer e a ausência
-de dependências conhecidas de backends desktop. É uma verificação estrutural,
+de dependências conhecidas de backends desktop e de importações indevidas de `DllMain`.
+Cada DLL UWP define sua própria rotina de entrada. É uma verificação estrutural,
 não uma certificação de APIs nem prova de jogabilidade.
 
 Os diálogos ImGui nativos recebem D-pad, analógico, A/B e botões de ombro
@@ -104,3 +105,9 @@ virtuais. O host inclui a espera de fence da GPU usada pelo port original para
 reduzir polling e encerra os drivers de entrada antes da destruição da janela.
 Ao fechar o aplicativo, segue o encerramento direto do host desktop depois de
 esvaziar o log, pois aguardar a thread do jogo no callback pode travar o fechamento.
+
+No pacote nativo, use **A - Verificar y jugar** para tentar iniciar após copiar os
+dados. Os arquivos devem ficar diretamente em `LocalState/game`, sem outra pasta
+`game` aninhada. Não adicione `default.xexp` ao usar a imagem base.
+O host grava em `LocalState/ssf2t-runtime.log` antes de verificar as exportações
+de kernel do dispositivo, permitindo diagnosticar falhas anteriores ao carregamento.
