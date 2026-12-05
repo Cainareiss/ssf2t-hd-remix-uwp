@@ -40,6 +40,7 @@ def prepare(source: Path, output: Path, dependencies=False):
                                 '--output', str(archive.resolve()), 'HEAD'], check=True)
                 with tarfile.open(archive) as package:
                     package.extractall(destination, filter='data')
+                (destination / '.ssf2t-exported-commit').write_text(line.split()[0] + '\n')
         patches = sorted(p for p in (ROOT / 'patches/rexglue-sdk').glob('*.patch')
                          if not p.name.endswith('.linux.patch'))
         patches += sorted((ROOT / 'uwp/patches').glob('*.patch'))
