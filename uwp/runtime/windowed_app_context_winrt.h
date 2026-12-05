@@ -1,6 +1,7 @@
 #pragma once
 #include <memory>
 #include <rex/ui/windowed_app_context.h>
+#include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.UI.Core.h>
 
 namespace rex::ui {

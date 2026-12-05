@@ -33,7 +33,7 @@
  #include <rex/ui/overlay/settings_overlay.h>
  #include <rex/audio/audio_system.h>
 +#if defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
-+#include "../audio/uwp/xaudio2_system.h"
++#include <rex/audio/uwp/xaudio2_system.h>
 +#else
  #include <rex/audio/sdl/sdl_audio_system.h>
 +#endif

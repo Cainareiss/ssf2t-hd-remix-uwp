@@ -1,0 +1,20 @@
+--- a/src/ui/presenter.cpp
++++ b/src/ui/presenter.cpp
+@@ -1458,7 +1458,7 @@
+   // surface, the existence of `surface_` (which implies that `window_` exists
+   // too) must be the condition for a non-null monitor, not just the existence
+   // of `window_`.
+-#if REX_PLATFORM_WIN32
++#if REX_PLATFORM_WIN32 && WINAPI_FAMILY != WINAPI_FAMILY_APP
+   HMONITOR surface_new_win32_monitor = nullptr;
+   if (surface_) {
+     HWND hwnd = static_cast<HWND>(window_->GetNativeWindowHandle());
+@@ -1515,7 +1515,7 @@
+   if (!surface_) {
+     return false;
+   }
+-#if REX_PLATFORM_WIN32
++#if REX_PLATFORM_WIN32 && WINAPI_FAMILY != WINAPI_FAMILY_APP
+   return surface_win32_monitor_ != nullptr;
+ #else
+   return true;

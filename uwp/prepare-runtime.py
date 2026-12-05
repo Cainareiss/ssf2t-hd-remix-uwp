@@ -57,6 +57,8 @@ def prepare(source: Path, output: Path, dependencies=False):
             if overlay.is_file():
                 shutil.copyfile(overlay, stage / 'src/ui' / overlay.name)
         shutil.copytree(ROOT / 'uwp/runtime/audio', stage / 'src/audio/uwp', dirs_exist_ok=True)
+        (stage / 'include/rex/audio/uwp').mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / 'uwp/runtime/audio/xaudio2_system.h', stage / 'include/rex/audio/uwp/xaudio2_system.h')
         (stage / 'ssf2t-uwp-source.txt').write_text(
             revision + '\n' + '\n'.join(str(p.relative_to(ROOT)) for p in patches) + '\n')
         stage.rename(output)

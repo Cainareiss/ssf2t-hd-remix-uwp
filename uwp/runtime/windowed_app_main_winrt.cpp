@@ -2,6 +2,8 @@
 // Intentionally not included in the standalone XAML diagnostic package.
 #include <windows.h>
 #include <rex/cvar.h>
+#include <rex/logging/api.h>
+#include <winrt/Windows.Storage.h>
 #include <rex/ui/windowed_app.h>
 #include "windowed_app_context_winrt.h"
 #include <winrt/Windows.ApplicationModel.Core.h>
@@ -35,6 +37,8 @@ struct GameView : implements<GameView, IFrameworkView> {
     char* argv[] = {name};
     rex::cvar::Init(1, argv);
     rex::cvar::SetFlagByName("fullscreen", "true");
+    rex::cvar::SetFlagByName("log_file", to_string(Windows::Storage::ApplicationData::Current().LocalFolder().Path()) + "/ssf2t-runtime.log");
+    rex::InitLoggingEarly();
     auto app = rex::ui::GetWindowedAppCreator()(*context);
     app->SetParsedArguments({});
     try {
