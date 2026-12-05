@@ -35,6 +35,7 @@ add_custom_target(check_guest_image
     COMMAND "${Python3_EXECUTABLE}" "${SSF2T_ROOT}/tools/codegen-linux.py" --check VERBATIM)
 add_dependencies(ssf2t_guest_base013 check_guest_image)
 add_executable(ssf2t_uwp WIN32 main.cpp
+    "${SSF2T_ROOT}/src/gpu_fence_wait.cpp"
     "${SSF2T_ROOT}/src/game_files.cpp" "${SSF2T_ROOT}/src/stfs.cpp"
     "${SSF2T_ROOT}/src/localization/ui_text.cpp" "${SSF2T_ROOT}/src/localization/pt_br_ui_text.cpp"
     "${SSF2T_ROOT}/src/localization/game_text.cpp" "${SSF2T_ROOT}/src/localization/pt_br_game_text.cpp")

@@ -1,0 +1,20 @@
+--- a/src/ui/imgui_drawer.cpp
++++ b/src/ui/imgui_drawer.cpp
+@@ -26,6 +26,7 @@
+ 
+ #if defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
+ #include <winrt/Windows.Foundation.h>
++#include "imgui_gamepad_winrt.h"
+ #include <winrt/Windows.UI.Core.h>
+ #else
+ #include <SDL3/SDL.h>
+@@ -474,6 +475,9 @@
+   io.DisplaySize.x = window_->GetActualPhysicalWidth() * physical_to_logical;
+   io.DisplaySize.y = window_->GetActualPhysicalHeight() * physical_to_logical;
+ 
++#if defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++  UpdateUwpDialogGamepad(io, window_->HasFocus());
++#endif
+   ImGui::NewFrame();
+ 
+   assert_true(!IsDrawingDialogs());

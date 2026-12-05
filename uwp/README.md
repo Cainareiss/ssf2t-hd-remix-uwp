@@ -97,3 +97,10 @@ artefatos e depende de cota disponível. Não há publicação automática de re
 `uwp/check-binaries.ps1` verifica arquitetura x64, a marca AppContainer e a ausência
 de dependências conhecidas de backends desktop. É uma verificação estrutural,
 não uma certificação de APIs nem prova de jogabilidade.
+
+Os diálogos ImGui nativos recebem D-pad, analógico, A/B e botões de ombro
+via XInputUap antes de cada frame. Perda de foco ou desconexão libera as teclas
+virtuais. O host inclui a espera de fence da GPU usada pelo port original para
+reduzir polling e encerra os drivers de entrada antes da destruição da janela.
+Ao fechar o aplicativo, segue o encerramento direto do host desktop depois de
+esvaziar o log, pois aguardar a thread do jogo no callback pode travar o fechamento.

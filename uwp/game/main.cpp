@@ -6,6 +6,8 @@
 #include <rex/rex_app.h>
 #include <rex/cvar.h>
 #include <rex/logging.h>
+#include <rex/logging/api.h>
+#include <rex/input/input_system.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/user_module.h>
 #include <rex/ui/windowed_app_context.h>
@@ -13,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
+#include <cstdlib>
 #include "game_files.h"
 
 extern const rex::PPCImageInfo base013_PPCImageConfig;
@@ -116,6 +119,17 @@ class StreetFighterUwp final : public rex::ReXApp {
   void OnPreLaunchModule() override {
     window()->SetTitle("Super Street Fighter II Turbo HD Remix");
     REXLOG_INFO("Native UWP: launching original base image with Xenos, XInput and XAudio2");
+  }
+  void OnShutdown() override {
+    // ReXApp destroys the window before the runtime; detach drivers first.
+    if (runtime() && runtime()->input_system()) runtime()->input_system()->Shutdown();
+  }
+  void OnClosing(rex::ui::UIEvent&) override {
+    // As in the desktop host, a guest blocked in GPU code cannot be joined
+    // safely from the UI close callback. Saves already go to LocalState.
+    REXLOG_INFO("Native UWP: application window closing");
+    rex::FlushLogging();
+    std::_Exit(0);
   }
 };
 }
