@@ -1,0 +1,158 @@
+diff --git a/include/rex/ui/surface.h b/include/rex/ui/surface.h
+index a302000..25e0c3f 100644
+--- a/include/rex/ui/surface.h
++++ b/include/rex/ui/surface.h
+@@ -36,6 +36,8 @@ class Surface {
+     kTypeIndex_Win32Hwnd,
+     // macOS — CAMetalLayer presented via MoltenVK (VK_EXT_metal_surface).
+     kTypeIndex_CAMetalLayer,
++    // Append to preserve the numeric values used by desktop backends.
++    kTypeIndex_WinRTCoreWindow,
+   };
+   using TypeFlags = uint32_t;
+   enum : TypeFlags {
+@@ -44,6 +46,7 @@ class Surface {
+     kTypeFlag_XcbWindow = TypeFlags(1) << kTypeIndex_XcbWindow,
+     kTypeFlag_Win32Hwnd = TypeFlags(1) << kTypeIndex_Win32Hwnd,
+     kTypeFlag_CAMetalLayer = TypeFlags(1) << kTypeIndex_CAMetalLayer,
++    kTypeFlag_WinRTCoreWindow = TypeFlags(1) << kTypeIndex_WinRTCoreWindow,
+   };
+ 
+   Surface(const Surface& surface) = delete;
+diff --git a/include/rex/ui/surface_win.h b/include/rex/ui/surface_win.h
+index 51bb534..62350e8 100644
+--- a/include/rex/ui/surface_win.h
++++ b/include/rex/ui/surface_win.h
+@@ -23,6 +23,13 @@
+ #endif
+ #include <windows.h>
+ 
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++#include <winrt/Windows.Foundation.h>
++#include <winrt/Windows.Graphics.Display.h>
++#include <winrt/Windows.UI.Core.h>
++#include <dxgi1_2.h>
++#endif
++
+ namespace rex {
+ namespace ui {
+ 
+@@ -43,5 +50,26 @@ class Win32HwndSurface final : public Surface {
+ };
+ #endif
+ 
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++// Owns a reference to the CoreWindow. Construct and use on its UI thread.
++// A native IFrameworkView host must own this window; XAML owns its own swap
++// chain and must instead use a composition surface (SwapChainPanel).
++class WinRTCoreWindowSurface final : public Surface {
++ public:
++  explicit WinRTCoreWindowSurface(winrt::Windows::UI::Core::CoreWindow window);
++  TypeIndex GetType() const override { return kTypeIndex_WinRTCoreWindow; }
++  HRESULT CreateSwapChain(IDXGIFactory2* factory, IUnknown* direct_queue,
++                         const DXGI_SWAP_CHAIN_DESC1& desc,
++                         IDXGISwapChain1** result) const;
++
++ protected:
++  bool GetSizeImpl(uint32_t& width_out, uint32_t& height_out) const override;
++
++ private:
++  winrt::Windows::UI::Core::CoreWindow window_{nullptr};
++  winrt::Windows::Graphics::Display::DisplayInformation display_{nullptr};
++};
++#endif
++
+ }  // namespace ui
+ }  // namespace rex
+diff --git a/src/ui/d3d12/d3d12_presenter.cpp b/src/ui/d3d12/d3d12_presenter.cpp
+index 306118e..5f8ab77 100644
+--- a/src/ui/d3d12/d3d12_presenter.cpp
++++ b/src/ui/d3d12/d3d12_presenter.cpp
+@@ -198,6 +198,9 @@ Surface::TypeFlags D3D12Presenter::GetSupportedSurfaceTypes() const {
+   Surface::TypeFlags types = 0;
+ #if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP | WINAPI_PARTITION_GAMES)
+   types |= Surface::kTypeFlag_Win32Hwnd;
++#endif
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++  types |= Surface::kTypeFlag_WinRTCoreWindow;
+ #endif
+   return types;
+ }
+@@ -408,7 +411,8 @@ D3D12Presenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_sur
+     swap_chain_desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+     swap_chain_desc.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+     swap_chain_desc.Flags = 0;
+-    if (REXCVAR_GET(d3d12_allow_variable_refresh_rate_and_tearing) && dxgi_supports_tearing_) {
++    if (surface_type == Surface::kTypeIndex_Win32Hwnd &&
++        REXCVAR_GET(d3d12_allow_variable_refresh_rate_and_tearing) && dxgi_supports_tearing_) {
+       // Allow tearing in borderless fullscreen to support variable refresh
+       // rate.
+       swap_chain_desc.Flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
+@@ -417,6 +421,16 @@ D3D12Presenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_sur
+     ID3D12CommandQueue* direct_queue = provider_.GetDirectQueue();
+     Microsoft::WRL::ComPtr<IDXGISwapChain1> swap_chain_1;
+     switch (surface_type) {
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++      case Surface::kTypeIndex_WinRTCoreWindow: {
++        const auto& surface = static_cast<const WinRTCoreWindowSurface&>(new_surface);
++        if (FAILED(surface.CreateSwapChain(dxgi_factory, direct_queue,
++                                          swap_chain_desc, &swap_chain_1))) {
++          REXLOG_ERROR("D3D12Presenter: Failed to create a swap chain for CoreWindow");
++          return SurfacePaintConnectResult::kFailure;
++        }
++      } break;
++#endif
+ #if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP | WINAPI_PARTITION_GAMES)
+       case Surface::kTypeIndex_Win32Hwnd: {
+         HWND surface_hwnd = static_cast<const Win32HwndSurface&>(new_surface).hwnd();
+diff --git a/src/ui/surface_win.cpp b/src/ui/surface_win.cpp
+index 8cd18a1..80b6627 100644
+--- a/src/ui/surface_win.cpp
++++ b/src/ui/surface_win.cpp
+@@ -10,6 +10,8 @@
+  */
+ 
+ #include <rex/ui/surface_win.h>
++#include <cmath>
++#include <limits>
+ 
+ namespace rex {
+ namespace ui {
+@@ -27,5 +29,37 @@ bool Win32HwndSurface::GetSizeImpl(uint32_t& width_out, uint32_t& height_out) co
+ }
+ #endif
+ 
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++WinRTCoreWindowSurface::WinRTCoreWindowSurface(winrt::Windows::UI::Core::CoreWindow window)
++    : window_(std::move(window)),
++      display_(winrt::Windows::Graphics::Display::DisplayInformation::GetForCurrentView()) {}
++
++bool WinRTCoreWindowSurface::GetSizeImpl(uint32_t& width_out, uint32_t& height_out) const {
++  width_out = height_out = 0;
++  if (!window_ || !window_.Visible()) return false;
++  const auto bounds = window_.Bounds();
++  const double scale = display_.RawPixelsPerViewPixel();
++  const double width = std::round(double(bounds.Width) * scale);
++  const double height = std::round(double(bounds.Height) * scale);
++  if (!std::isfinite(width) || !std::isfinite(height) || width < 1 || height < 1 ||
++      width > std::numeric_limits<uint32_t>::max() ||
++      height > std::numeric_limits<uint32_t>::max()) return false;
++  width_out = static_cast<uint32_t>(width);
++  height_out = static_cast<uint32_t>(height);
++  return true;
++}
++
++HRESULT WinRTCoreWindowSurface::CreateSwapChain(
++    IDXGIFactory2* factory, IUnknown* direct_queue,
++    const DXGI_SWAP_CHAIN_DESC1& desc, IDXGISwapChain1** result) const {
++  if (!result) return E_POINTER;
++  *result = nullptr;
++  if (!factory || !direct_queue || !window_) return E_INVALIDARG;
++  // D3D12 requires a command queue here, not ID3D12Device.
++  return factory->CreateSwapChainForCoreWindow(
++      direct_queue, winrt::get_unknown(window_), &desc, nullptr, result);
++}
++#endif
++
+ }  // namespace ui
+ }  // namespace rex

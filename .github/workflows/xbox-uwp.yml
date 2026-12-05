@@ -2,12 +2,35 @@ name: Xbox UWP diagnostic
 on:
   push:
     branches: [port/xbox-uwp]
-    paths: ['uwp/**', 'src/**', '.github/workflows/xbox-uwp.yml']
+    paths: ['uwp/**', 'src/**', '.github/workflows/xbox-uwp.yml', 'patches/rexglue-sdk/**']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  corewindow:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: rexglue/rexglue-sdk
+          ref: f5337cdc947ff6d4c4196737e2c807a48f2a1fc2
+          path: out/rexglue-upstream
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Apply game and UWP runtime patches
+        run: python uwp/prepare-runtime.py --source out/rexglue-upstream --output out/rexglue-uwp
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+          uwp: true
+      - name: Compile and link the native UWP surface
+        shell: pwsh
+        run: ./uwp/check-surface.ps1
   build:
+    needs: corewindow
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
