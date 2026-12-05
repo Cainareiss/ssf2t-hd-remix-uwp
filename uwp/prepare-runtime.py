@@ -33,8 +33,13 @@ def prepare(source: Path, output: Path):
         # Exported source has no .git; --unsafe-paths is deliberately not used.
         environment = dict(os.environ, GIT_CEILING_DIRECTORIES=str(stage.parent))
         for patch in patches:
-            subprocess.run(['git', 'apply', '--check', str(patch)], cwd=stage, env=environment, check=True)
-            subprocess.run(['git', 'apply', str(patch)], cwd=stage, env=environment, check=True)
+            # Windows checkouts may convert new patch files to CRLF, while
+            # git archive exports the source with its committed LF endings.
+            patch_data = patch.read_bytes().replace(b'\r\n', b'\n')
+            subprocess.run(['git', 'apply', '--check', '-'], input=patch_data,
+                           cwd=stage, env=environment, check=True)
+            subprocess.run(['git', 'apply', '-'], input=patch_data,
+                           cwd=stage, env=environment, check=True)
         (stage / 'ssf2t-uwp-source.txt').write_text(
             revision + '\n' + '\n'.join(str(p.relative_to(ROOT)) for p in patches) + '\n')
         stage.rename(output)
