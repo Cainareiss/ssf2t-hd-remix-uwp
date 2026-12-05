@@ -44,12 +44,12 @@ try {
     Export-Certificate -Cert $cert -FilePath "$kit/SSF2T-UWP-Test.cer" | Out-Null
     & "$sdk/signtool.exe" sign /fd SHA256 /s My /sha1 $cert.Thumbprint $msix
     if ($LASTEXITCODE) { throw 'MSIX signing failed.' }
-    Import-Certificate -FilePath "$kit/SSF2T-UWP-Test.cer" -CertStoreLocation Cert:\CurrentUser\TrustedPeople | Out-Null
+    Import-Certificate -FilePath "$kit/SSF2T-UWP-Test.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
     & "$sdk/signtool.exe" verify /pa $msix
     if ($LASTEXITCODE) { throw 'MSIX signature verification failed.' }
 } finally {
     Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
-    Remove-Item "Cert:\CurrentUser\TrustedPeople\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+    Remove-Item "Cert:\LocalMachine\TrustedPeople\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
 }
 $vclibs = Get-ChildItem "$env:VSINSTALLDIR/VC/Redist/MSVC" -Recurse -Filter 'Microsoft.VCLibs.x64.14.00.appx' |
     Where-Object FullName -NotMatch '[\\/]Debug[\\/]' | Select-Object -First 1
