@@ -1,6 +1,5 @@
 // Native game host for the original 0.0.1.3 image. No diagnostic or dummy guest.
 #include <windows.h>
-#include <xinput.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Storage.h>
 #include <rex/rex_app.h>
@@ -8,6 +7,7 @@
 #include <rex/logging.h>
 #include <rex/logging/api.h>
 #include <rex/input/input_system.h>
+#include <xinput.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/user_module.h>
 #include <rex/ui/windowed_app_context.h>
