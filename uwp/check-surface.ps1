@@ -12,8 +12,14 @@ try {
     $clang = Join-Path $env:VSINSTALLDIR 'VC/Tools/Llvm/x64/bin/clang-cl.exe'
     & $clang /nologo /std:c++latest /clang:-march=x86-64-v2 /EHsc /MD /utf-8 /DNOMINMAX /DWINAPI_FAMILY=WINAPI_FAMILY_APP "/I$Runtime/include" "/I$cppwinrt" "/I$deps/fmt/include" "/I$deps/spdlog/include" "/I$deps/simde" /c "$PSScriptRoot/runtime/window_winrt.cpp" "$PSScriptRoot/runtime/windowed_app_main_winrt.cpp" "$Runtime/src/input/xinput/xinput_input_driver.cpp" "$Runtime/src/audio/uwp/xaudio2_system.cpp"
     if ($LASTEXITCODE) { throw 'Native runtime window/entry point did not compile for UWP.' }
-    & $clang /nologo /std:c++20 /EHsc /MD /DNOMINMAX /DWINAPI_FAMILY=WINAPI_FAMILY_APP "/I$Runtime/include" "$PSScriptRoot/kernel-compat-check.cpp" /Fekernel-compat-check.exe /link windowsapp.lib
-    if ($LASTEXITCODE) { throw 'Kernel compatibility check did not compile.' }
+    # This behavioral probe runs unpackaged on the CI host. The actual UWP
+    # objects above keep Store CRT libraries; the probe needs the desktop CRT.
+    $storeLibraries = $env:LIB
+    try {
+        $env:LIB = $env:LIB -replace '[\\/]lib[\\/]x64[\\/]store', '\lib\x64'
+        & $clang /nologo /std:c++20 /EHsc /MD /DNOMINMAX /DWINAPI_FAMILY=WINAPI_FAMILY_APP "/I$Runtime/include" "$PSScriptRoot/kernel-compat-check.cpp" /Fekernel-compat-check.exe /link windowsapp.lib
+        if ($LASTEXITCODE) { throw 'Kernel compatibility check did not compile.' }
+    } finally { $env:LIB = $storeLibraries }
     & ./kernel-compat-check.exe
-    if ($LASTEXITCODE) { throw 'Kernel compatibility behavior failed on the Windows CI host.' }
+    if ($LASTEXITCODE) { throw "Kernel compatibility behavior failed on the Windows CI host: $LASTEXITCODE" }
 } finally { Pop-Location }

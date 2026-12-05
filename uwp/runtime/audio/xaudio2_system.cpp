@@ -87,24 +87,24 @@ class Driver final : public AudioDriver, public IXAudio2VoiceCallback, public IX
     shutdown_.notify_all();
     if (management_.joinable()) management_.join();
   }
-  void STDMETHODCALLTYPE OnBufferEnd(void* context) override { Complete(static_cast<Frame*>(context)); }
-  void STDMETHODCALLTYPE OnVoiceError(void* context, HRESULT) override {
+  void STDMETHODCALLTYPE OnBufferEnd(void* context) noexcept override { Complete(static_cast<Frame*>(context)); }
+  void STDMETHODCALLTYPE OnVoiceError(void* context, HRESULT) noexcept override {
     failed_.store(true);
     Complete(static_cast<Frame*>(context));
   }
-  void STDMETHODCALLTYPE OnCriticalError(HRESULT) override {
+  void STDMETHODCALLTYPE OnCriticalError(HRESULT) noexcept override {
     failed_.store(true);
     // Recover worker tokens even if a disconnected endpoint never returns
     // OnBufferEnd. New submissions observe failed_ and release their token.
     for (auto& frame : frames_) Complete(&frame);
   }
-  void STDMETHODCALLTYPE OnProcessingPassStart() override {}
-  void STDMETHODCALLTYPE OnProcessingPassEnd() override {}
-  void STDMETHODCALLTYPE OnStreamEnd() override {}
-  void STDMETHODCALLTYPE OnVoiceProcessingPassEnd() override {}
-  void STDMETHODCALLTYPE OnVoiceProcessingPassStart(UINT32) override {}
-  void STDMETHODCALLTYPE OnBufferStart(void*) override {}
-  void STDMETHODCALLTYPE OnLoopEnd(void*) override {}
+  void STDMETHODCALLTYPE OnProcessingPassStart() noexcept override {}
+  void STDMETHODCALLTYPE OnProcessingPassEnd() noexcept override {}
+  void STDMETHODCALLTYPE OnStreamEnd() noexcept override {}
+  void STDMETHODCALLTYPE OnVoiceProcessingPassEnd() noexcept override {}
+  void STDMETHODCALLTYPE OnVoiceProcessingPassStart(UINT32) noexcept override {}
+  void STDMETHODCALLTYPE OnBufferStart(void*) noexcept override {}
+  void STDMETHODCALLTYPE OnLoopEnd(void*) noexcept override {}
  private:
   struct Frame { std::array<float, 512> samples{}; std::atomic<bool> busy{false}; };
   void Complete(Frame* frame) {

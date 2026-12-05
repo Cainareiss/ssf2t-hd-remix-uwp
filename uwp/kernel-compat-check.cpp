@@ -18,6 +18,8 @@ static LONG CALLBACK HandleFault(EXCEPTION_POINTERS* fault) {
 static DWORD WINAPI ThreadBody(void*) { return 1; }
 
 int main() {
+  std::puts("Starting unpackaged Windows-host kernel compatibility probe.");
+  std::fflush(stdout);
   try {
     const auto& api = rex::platform::uwp::Kernel();
     protected_page = VirtualAllocFromApp(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READONLY);
