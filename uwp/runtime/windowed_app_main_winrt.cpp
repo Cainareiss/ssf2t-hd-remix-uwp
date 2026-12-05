@@ -39,13 +39,20 @@ struct GameView : implements<GameView, IFrameworkView> {
     char* argv[] = {name, nullptr};
     rex::cvar::Init(1, argv);
     rex::cvar::SetFlagByName("fullscreen", "true");
-    rex::cvar::SetFlagByName("log_file", to_string(Windows::Storage::ApplicationData::Current().LocalFolder().Path()) + "/ssf2t-runtime.log");
+    const auto log_path = to_string(Windows::Storage::ApplicationData::Current().LocalFolder().Path()) + "/ssf2t-runtime.log";
+    rex::cvar::SetFlagByName("log_file", log_path);
     rex::InitLoggingEarly();
+    // The early logger only writes to OutputDebugString. Open the local file
+    // before checking device-specific kernel exports so a startup rejection
+    // can be diagnosed through Device Portal even before ReXApp initializes.
+    rex::InitLogging(log_path.c_str());
+    REXLOG_INFO("Native UWP: checking platform support");
     try {
       // Availability is device-specific; reject an incompatible OS explicitly.
       rex::platform::uwp::Kernel();
     } catch (const std::exception& error) {
       REXLOG_ERROR("{}", error.what());
+      rex::FlushLogging();
       throw;
     }
     auto app = rex::ui::GetWindowedAppCreator()(*context);

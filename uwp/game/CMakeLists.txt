@@ -41,6 +41,10 @@ add_executable(ssf2t_uwp WIN32 main.cpp
     "${SSF2T_ROOT}/src/localization/game_text.cpp" "${SSF2T_ROOT}/src/localization/pt_br_game_text.cpp")
 target_compile_definitions(ssf2t_uwp PRIVATE SSF2T_TITLE_UPDATE_IMAGE=0)
 target_include_directories(ssf2t_uwp PRIVATE "${SSF2T_ROOT}/src")
+# ImGui's implementation already lives in rexruntime. Import only its public
+# headers here: linking the OBJECT library again would duplicate global state.
+target_include_directories(ssf2t_uwp PRIVATE
+    $<TARGET_PROPERTY:imgui::imgui,INTERFACE_INCLUDE_DIRECTORIES>)
 target_link_libraries(ssf2t_uwp PRIVATE rex::runtime ssf2t_guest_base013 windowsapp xinputuap)
 rexglue_configure_target(ssf2t_uwp GPU_PLUGINS xenos)
 
