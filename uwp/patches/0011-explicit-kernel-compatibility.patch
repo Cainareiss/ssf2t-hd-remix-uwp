@@ -1,0 +1,134 @@
+diff --git a/include/rex/platform/uwp_kernel.h b/include/rex/platform/uwp_kernel.h
+new file mode 100644
+--- /dev/null
++++ b/include/rex/platform/uwp_kernel.h
+@@ -0,0 +1,33 @@
++// Experimental Xbox Dev Mode compatibility, not a Microsoft UWP API contract.
++// These exports are absent from the APP headers. Resolve them from the already
++// loaded system module and fail explicitly if the device does not expose them.
++#pragma once
++#include <windows.h>
++#include <stdexcept>
++#include <string>
++
++namespace rex::platform::uwp {
++template <typename T> T ResolveKernelExport(const char* name) {
++  auto module = GetModuleHandleW(L"kernel32.dll");
++  auto address = module ? GetProcAddress(module, name) : nullptr;
++  if (!address) {
++    throw std::runtime_error(std::string("Required experimental UWP kernel export unavailable: ") + name);
++  }
++  return reinterpret_cast<T>(address);
++}
++struct KernelApi {
++  using AddHandler = PVOID (WINAPI*)(ULONG, PVECTORED_EXCEPTION_HANDLER);
++  using RemoveHandler = ULONG (WINAPI*)(PVOID);
++  using Pulse = BOOL (WINAPI*)(HANDLE);
++  using Terminate = BOOL (WINAPI*)(HANDLE, DWORD);
++  AddHandler add_exception = ResolveKernelExport<AddHandler>("AddVectoredExceptionHandler");
++  RemoveHandler remove_exception = ResolveKernelExport<RemoveHandler>("RemoveVectoredExceptionHandler");
++  RemoveHandler remove_continue = ResolveKernelExport<RemoveHandler>("RemoveVectoredContinueHandler");
++  Pulse pulse = ResolveKernelExport<Pulse>("PulseEvent");
++  Terminate terminate = ResolveKernelExport<Terminate>("TerminateThread");
++};
++inline const KernelApi& Kernel() {
++  static const KernelApi api;
++  return api;
++}
++}  // namespace rex::platform::uwp
+diff --git a/src/core/exception_handler_win.cpp b/src/core/exception_handler_win.cpp
+--- a/src/core/exception_handler_win.cpp
++++ b/src/core/exception_handler_win.cpp
+@@ -14,6 +14,9 @@
+ #if REX_PLATFORM_WIN32
+ 
+ #include "platform_win.h"
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++#include <rex/platform/uwp_kernel.h>
++#endif
+ 
+ #include <rex/assert.h>
+ #include <rex/math.h>
+@@ -103,7 +106,12 @@
+ 
+ void ExceptionHandler::Install(Handler fn, void* data) {
+   if (!veh_handle_) {
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++    veh_handle_ = platform::uwp::Kernel().add_exception(1, ExceptionHandlerCallback);
++    if (!veh_handle_) throw std::runtime_error("UWP vectored exception registration failed");
++#else
+     veh_handle_ = AddVectoredExceptionHandler(1, ExceptionHandlerCallback);
++#endif
+ 
+     if (IsDebuggerPresent()) {
+       // TODO(benvanik): do we need a continue handler if a debugger is
+@@ -143,11 +151,19 @@
+   }
+   if (!has_any) {
+     if (veh_handle_) {
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++      platform::uwp::Kernel().remove_exception(veh_handle_);
++#else
+       RemoveVectoredExceptionHandler(veh_handle_);
++#endif
+       veh_handle_ = nullptr;
+     }
+     if (vch_handle_) {
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++      platform::uwp::Kernel().remove_continue(vch_handle_);
++#else
+       RemoveVectoredContinueHandler(vch_handle_);
++#endif
+       vch_handle_ = nullptr;
+     }
+   }
+diff --git a/src/core/threading_win.cpp b/src/core/threading_win.cpp
+--- a/src/core/threading_win.cpp
++++ b/src/core/threading_win.cpp
+@@ -12,6 +12,9 @@
+ static_assert(REX_PLATFORM_WIN32, "This file is Windows-only");
+ 
+ #include "platform_win.h"
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++#include <rex/platform/uwp_kernel.h>
++#endif
+ 
+ #include <spdlog/spdlog.h>
+ 
+@@ -266,7 +269,15 @@
+   ~Win32Event() override = default;
+   void Set() override { SetEvent(handle_); }
+   void Reset() override { ResetEvent(handle_); }
+-  void Pulse() override { PulseEvent(handle_); }
++  void Pulse() override {
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++    if (!platform::uwp::Kernel().pulse(handle_)) {
++      throw std::runtime_error("UWP PulseEvent failed");
++    }
++#else
++    PulseEvent(handle_);
++#endif
++  }
+ };
+ 
+ std::unique_ptr<Event> Event::CreateManualResetEvent(bool initial_state) {
+@@ -487,7 +498,18 @@
+     return true;
+   }
+ 
+-  void Terminate(int exit_code) override { TerminateThread(handle_, exit_code); }
++  void Terminate(int exit_code) override {
++#if WINAPI_FAMILY == WINAPI_FAMILY_APP
++    // The caller frees the guest stack after this returns. Never report success
++    // without terminating and joining the host thread that could still use it.
++    if (!platform::uwp::Kernel().terminate(handle_, DWORD(exit_code)) ||
++        WaitForSingleObjectEx(handle_, INFINITE, FALSE) != WAIT_OBJECT_0) {
++      throw std::runtime_error("UWP host thread termination failed");
++    }
++#else
++    TerminateThread(handle_, exit_code);
++#endif
++  }
+ 
+  private:
+   void AssertCallingThread() { assert_true(GetCurrentThreadId() == GetThreadId(handle_)); }

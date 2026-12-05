@@ -3,6 +3,8 @@
 #include <windows.h>
 #include <rex/cvar.h>
 #include <rex/logging/api.h>
+#include <rex/logging.h>
+#include <rex/platform/uwp_kernel.h>
 #include <winrt/Windows.Storage.h>
 #include <rex/ui/windowed_app.h>
 #include "windowed_app_context_winrt.h"
@@ -39,6 +41,13 @@ struct GameView : implements<GameView, IFrameworkView> {
     rex::cvar::SetFlagByName("fullscreen", "true");
     rex::cvar::SetFlagByName("log_file", to_string(Windows::Storage::ApplicationData::Current().LocalFolder().Path()) + "/ssf2t-runtime.log");
     rex::InitLoggingEarly();
+    try {
+      // Availability is device-specific; reject an incompatible OS explicitly.
+      rex::platform::uwp::Kernel();
+    } catch (const std::exception& error) {
+      REXLOG_ERROR("{}", error.what());
+      throw;
+    }
     auto app = rex::ui::GetWindowedAppCreator()(*context);
     app->SetParsedArguments({});
     try {

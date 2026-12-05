@@ -1,0 +1,54 @@
+diff --git a/src/ui/imgui_drawer.cpp b/src/ui/imgui_drawer.cpp
+--- a/src/ui/imgui_drawer.cpp
++++ b/src/ui/imgui_drawer.cpp
+@@ -24,7 +24,12 @@
+ 
+ #include <imgui.h>
+ 
++#if defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++#include <winrt/Windows.Foundation.h>
++#include <winrt/Windows.UI.Core.h>
++#else
+ #include <SDL3/SDL.h>
++#endif
+ 
+ namespace rex {
+ namespace ui {
+@@ -92,6 +97,29 @@
+ // cursor shape, so nothing would honor ImGui::SetMouseCursor. Apply it to the
+ // OS cursor here; system cursors are created once and reused.
+ void ApplyMouseCursor() {
++#if defined(WINAPI_FAMILY) && WINAPI_FAMILY == WINAPI_FAMILY_APP
++  if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NoMouseCursorChange) return;
++  // The renderer may run detached. Only the UI thread may touch CoreWindow.
++  auto window = winrt::Windows::UI::Core::CoreWindow::GetForCurrentThread();
++  if (!window || !window.PointerCursor()) return;  // Respect game cursor hiding.
++  using Shape = winrt::Windows::UI::Core::CoreCursorType;
++  Shape shape = Shape::Arrow;
++  switch (ImGui::GetMouseCursor()) {
++    case ImGuiMouseCursor_TextInput: shape = Shape::IBeam; break;
++    case ImGuiMouseCursor_ResizeAll: shape = Shape::SizeAll; break;
++    case ImGuiMouseCursor_ResizeNS: shape = Shape::SizeNorthSouth; break;
++    case ImGuiMouseCursor_ResizeEW: shape = Shape::SizeWestEast; break;
++    case ImGuiMouseCursor_ResizeNESW: shape = Shape::SizeNortheastSouthwest; break;
++    case ImGuiMouseCursor_ResizeNWSE: shape = Shape::SizeNorthwestSoutheast; break;
++    case ImGuiMouseCursor_Hand: shape = Shape::Hand; break;
++    case ImGuiMouseCursor_Wait: shape = Shape::Wait; break;
++    case ImGuiMouseCursor_Progress: shape = Shape::Wait; break;
++    case ImGuiMouseCursor_NotAllowed: shape = Shape::UniversalNo; break;
++    default: break;
++  }
++  if (window.PointerCursor().Type() != shape)
++    window.PointerCursor(winrt::Windows::UI::Core::CoreCursor(shape, 0));
++#else
+   static SDL_Cursor* cursors[ImGuiMouseCursor_COUNT] = {};
+   static ImGuiMouseCursor applied = ImGuiMouseCursor_COUNT;
+   if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NoMouseCursorChange) {
+@@ -117,6 +145,7 @@
+     SDL_SetCursor(cursors[cursor]);
+     applied = cursor;
+   }
++#endif
+ }
+ 
+ }  // namespace

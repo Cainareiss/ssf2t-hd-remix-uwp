@@ -12,4 +12,8 @@ try {
     $clang = Join-Path $env:VSINSTALLDIR 'VC/Tools/Llvm/x64/bin/clang-cl.exe'
     & $clang /nologo /std:c++latest /clang:-march=x86-64-v2 /EHsc /MD /utf-8 /DNOMINMAX /DWINAPI_FAMILY=WINAPI_FAMILY_APP "/I$Runtime/include" "/I$cppwinrt" "/I$deps/fmt/include" "/I$deps/spdlog/include" "/I$deps/simde" /c "$PSScriptRoot/runtime/window_winrt.cpp" "$PSScriptRoot/runtime/windowed_app_main_winrt.cpp" "$Runtime/src/input/xinput/xinput_input_driver.cpp" "$Runtime/src/audio/uwp/xaudio2_system.cpp"
     if ($LASTEXITCODE) { throw 'Native runtime window/entry point did not compile for UWP.' }
+    & $clang /nologo /std:c++20 /EHsc /MD /DNOMINMAX /DWINAPI_FAMILY=WINAPI_FAMILY_APP "/I$Runtime/include" "$PSScriptRoot/kernel-compat-check.cpp" /Fekernel-compat-check.exe /link windowsapp.lib
+    if ($LASTEXITCODE) { throw 'Kernel compatibility check did not compile.' }
+    & ./kernel-compat-check.exe
+    if ($LASTEXITCODE) { throw 'Kernel compatibility behavior failed on the Windows CI host.' }
 } finally { Pop-Location }

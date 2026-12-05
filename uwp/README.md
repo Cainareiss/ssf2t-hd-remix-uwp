@@ -38,6 +38,15 @@ Para a preparação completa, inicialize os submódulos no checkout fixado e acr
 
 ### Ainda necessário para uma versão jogável
 
+O runtime também usa exportações do kernel ausentes do contrato oficial UWP
+(`AddVectoredExceptionHandler`, remoção dos handlers, `PulseEvent` e
+`TerminateThread`). O adaptador experimental resolve essas funções no módulo
+de sistema já carregado e recusa inicialização se alguma faltar. Não substitui
+as operações por respostas de sucesso. O teste `kernel-compat-check.cpp` exercita
+uma falha real de escrita em memória protegida e o encerramento de uma thread
+no runner Windows. Mesmo quando passar, isso não comprova disponibilidade ou
+funcionamento dentro do AppContainer do Xbox; essa é uma pendência explícita.
+
 - Resolver os erros da compilação e ligação completa do runtime UWP e conferir suas importações de APIs.
 - Adaptar as chamadas desktop do host específico do SSF2T e ligar os arquivos recompilados do jogo ao runtime nativo.
 - Concluir suspensão/retomada, recuperação do dispositivo gráfico/áudio e validar os callbacks em execução.
